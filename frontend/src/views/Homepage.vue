@@ -1,100 +1,248 @@
 <script setup lang="ts">
-import {reactive, ref} from "vue";
-import Checkbox from "primevue/checkbox";
+import { computed, onMounted, reactive, ref } from 'vue';
+import Checkbox from 'primevue/checkbox';
+import SiteNavbar from '@/components/SiteNavbar.vue';
+import FilterPill from '@/components/FilterPill.vue';
+import ProjectCard from '@/components/ProjectCard.vue';
+import { PROJECT_FILTER_GROUPS, PROJECT_TYPE_OPTIONS } from '@/data/catalogConstants';
+import { fetchProjects } from '@/services/contentService';
+import type { Project, ProjectType } from '@/types/models';
 
-//TODO: No logic implemented, needs to be fetched from the backend later.
+defineOptions({ name: 'HomePage' });
 
-// Define filter categories here
-const filters: FilterCategory[] = [
-  {
-    key: "minecraftVersion",
-    label: "Minecraft Version",
-    options: ["1.21", "1.20", "1.19", "1.18"],
-  },
-  {
-    key: "modLoader",
-    label: "Mod Loader",
-    options: ["Fabric", "Forge", "NeoForge", "Quilt"],
-  },
-];
+const projects = ref<Project[]>([]);
+const isLoading = ref(true);
 
-const projectTypes: string[] = [
-  "All Projects",
-  "Mods",
-  "Modpacks",
-  "Resource Packs"
-];
+const selectedFilters = reactive<Record<'minecraftVersions' | 'modLoaders', string[]>>({
+  minecraftVersions: [],
+  modLoaders: [],
+});
 
-// Selected state per category, keyed by category.key. e.g. selected.projectType === ["Mod", "Shader"]
-const selectedFilters = reactive<Record<string, string[]>>(
-  Object.fromEntries(filters.map((c) => [c.key, []]))
-);
+const selectedTypes = ref<ProjectType[]>([]);
 
-// Selected project types
-const selectedTypes = ref<string[]>([]);
+onMounted(async () => {
+  try {
+    projects.value = await fetchProjects();
+  } finally {
+    isLoading.value = false;
+  }
+});
 
-function toggleType(type: string) {
-  const i = selectedTypes.value.indexOf(type);
-  if (i === -1) {
+function selectAllTypes(): void {
+  selectedTypes.value = [];
+}
+
+function toggleType(type: ProjectType): void {
+  const index = selectedTypes.value.indexOf(type);
+  if (index === -1) {
     selectedTypes.value.push(type);
   } else {
-    selectedTypes.value.splice(i, 1);
+    selectedTypes.value.splice(index, 1);
   }
 }
+
+const hasActiveSidebarFilters = computed(
+  () =>
+    selectedFilters.minecraftVersions.length > 0 || selectedFilters.modLoaders.length > 0,
+);
+
+const hasAnyActiveFilter = computed(
+  () => hasActiveSidebarFilters.value || selectedTypes.value.length > 0,
+);
+
+function resetAllFilters(): void {
+  selectedFilters.minecraftVersions = [];
+  selectedFilters.modLoaders = [];
+  selectedTypes.value = [];
+}
+
+const filteredProjects = computed(() => {
+  return projects.value.filter((project) => {
+    if (selectedTypes.value.length > 0 && !selectedTypes.value.includes(project.type)) {
+      return false;
+    }
+
+    if (selectedFilters.minecraftVersions.length > 0) {
+      const matchesVersion = selectedFilters.minecraftVersions.some((version) =>
+        project.minecraftVersions.includes(version),
+      );
+      if (!matchesVersion) return false;
+    }
+
+    if (selectedFilters.modLoaders.length > 0) {
+      if (project.modLoaders.length === 0) return false;
+      const matchesLoader = selectedFilters.modLoaders.some((loader) =>
+        project.modLoaders.includes(loader as Project['modLoaders'][number]),
+      );
+      if (!matchesLoader) return false;
+    }
+
+    return true;
+  });
+});
 </script>
 
 <template>
-  <div class="mx-48 my-8 grid grid-cols-12 gap-x-16 text-lg">
-    <div class="col-span-3 self-start rounded-4xl bg-surface-800 p-6">
-      <p class="font-bold">Filter</p>
-      <!-- Filters -->
-      <div v-for="filter in filters" :key="filter.key" class="mt-4">
-        <p class="pb-1">{{ filter.label }}</p>
-        <div
-          v-for="option in filter.options"
-          :key="option"
-          class="flex items-center gap-2 font-light text-md"
-        >
-          <Checkbox
-            size="small"
-            v-model="selectedFilters[filter.key]"
-            :inputId="`${filter.key}-${option}`"
-            :value="option"
-          />
-          <label :for="`${filter.key}-${option}`">{{ option }}</label>
-        </div>
+  <div>
+    <!-- Full-Bleed Landing Hero -->
+    <header class="relative flex min-h-130 lg:h-192 w-full flex-col overflow-hidden">
+      <img
+        src="/background.webp"
+        alt=""
+        aria-hidden="true"
+        class="absolute inset-0 size-full object-cover object-center"
+      />
+      <div
+        class="absolute inset-0 bg-gradient-to-b from-surface-900/45 via-surface-900/20 to-surface-900/60"
+        aria-hidden="true"
+      />
+
+      <SiteNavbar />
+
+      <div
+        class="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col items-center justify-center px-6 pb-20 text-center"
+      >
+        <h1 class="text-4xl sm:text-5xl font-semibold leading-tight text-surface-50 drop-shadow-lg">
+          You spin me right round
+        </h1>
       </div>
-    </div>
-    <div class="col-span-9 ml-16">
-      <!-- Project Types -->
-      <div class="grid grid-cols-4 gap-4 text-2xl mb-16">
-        <button
-          v-for="type in projectTypes"
-          :key="type"
-          type="button"
-          @click="toggleType(type)"
-          class="flex items-center justify-center gap-2 rounded-4xl p-4 text-center transition-colors bg-surface-800"
-          :class="selectedTypes.includes(type) ? 'shadow-lg shadow-violet-800 ring-3 ring-violet-800' : 'shadow-lg shadow-surface-900 ring-3 ring-surface-900'"
+
+      <!-- Bottom blend into surface-900 -->
+      <div
+        class="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-b from-transparent to-surface-900"
+        aria-hidden="true"
+      />
+    </header>
+
+    <!-- Main Content Area -->
+    <section class="mx-auto w-full max-w-6xl px-6 pt-12 lg:pt-20 pb-24">
+      <div class="flex flex-col lg:flex-row gap-8 xl:gap-10 items-start">
+        <!-- Compact Sticky Filter Sidebar -->
+        <aside
+          aria-label="Project Filters"
+          class="w-full lg:w-54 shrink-0 rounded-4xl bg-surface-800 px-6 py-7 lg:sticky lg:top-20"
         >
-          {{ type }}
-          <span v-if="selectedTypes.includes(type)" aria-hidden="true">&times;</span>
-        </button>
-      </div>
-      <!-- Projects -->
-      <div class="grid grid-cols-1 gap-4 ml-12">
-        <div v-for="i in [1,1,1,1,1,1,1,1,1,1,1]" class="flex items-center gap-6 rounded-4xl bg-surface-800 py-8 px-8 my-4">
-          <img src="/BH_INH_Logo_2.png" alt="Project 1" class="w-24 h-24 -ml-20 shrink-0 rounded-4xl object-cover" />
-          <div>
-            <h2 class="text-2xl mb-2 font-semibold">Intelligence - New Horizon</h2>
-            <p>The perfect modpack to explore 1.16.5 with new quests, magic, nature and exploration The perfect modpack to explore 1.16.5 with new quests, magic, nature and exploration</p>
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-2xl font-semibold leading-none text-surface-50">Filter</h2>
+            <button
+              v-if="hasActiveSidebarFilters"
+              type="button"
+              class="text-sm font-semibold text-surface-200 transition-colors hover:text-surface-50 cursor-pointer"
+              @click="
+                selectedFilters.minecraftVersions = [];
+                selectedFilters.modLoaders = [];
+              "
+            >
+              Reset
+            </button>
+          </div>
+
+          <div
+            v-for="group in PROJECT_FILTER_GROUPS"
+            :key="group.key"
+            class="mt-6"
+          >
+            <p class="mb-3.5 text-xl font-medium leading-tight text-surface-50 whitespace-nowrap">
+              {{ group.label }}
+            </p>
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-col gap-3">
+              <label
+                v-for="option in group.options"
+                :key="option"
+                :for="`${group.key}-${option}`"
+                class="flex items-center gap-3.5 text-base font-normal text-surface-50 transition-colors hover:text-surface-200 cursor-pointer select-none"
+              >
+                <Checkbox
+                  v-model="selectedFilters[group.key]"
+                  :input-id="`${group.key}-${option}`"
+                  :value="option"
+                  :pt="{
+                    root: { class: '!size-4.5' },
+                    box: { class: '!size-4.5 !rounded-xs' },
+                  }"
+                >
+                  <template #icon="{ checked }">
+                    <img
+                      v-if="checked"
+                      src="/assets/icon-check.svg"
+                      alt=""
+                      width="12"
+                      height="9"
+                      aria-hidden="true"
+                      class="shrink-0"
+                    />
+                  </template>
+                </Checkbox>
+                <span class="pt-0.5 leading-none">{{ option }}</span>
+              </label>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Right Column: Sticky Uniform Category Pills + Project List -->
+        <div class="w-full min-w-0 flex-1">
+          <!-- Sticky Category Pills: equal button widths & uniform gaps aligned with cards -->
+          <div
+            class="sticky top-0 z-20 -mx-4 px-4 pt-4 pb-8 lg:-mt-20 lg:pt-20 lg:pb-10 lg:mx-0 lg:px-0 bg-gradient-to-b from-surface-900 via-surface-900 via-70% to-transparent"
+          >
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 xl:gap-4">
+              <FilterPill
+                class="w-full"
+                label="All Projects"
+                :active="selectedTypes.length === 0"
+                @click="selectAllTypes"
+              />
+              <FilterPill
+                v-for="typeOption in PROJECT_TYPE_OPTIONS"
+                :key="typeOption.value"
+                class="w-full"
+                :label="typeOption.label"
+                :active="selectedTypes.includes(typeOption.value)"
+                @click="toggleType(typeOption.value)"
+              />
+            </div>
+          </div>
+
+          <!-- Loading Skeletons -->
+          <div v-if="isLoading" class="flex flex-col gap-8">
+            <div
+              v-for="n in 4"
+              :key="n"
+              class="h-36 w-full animate-pulse rounded-4xl bg-surface-800/70"
+            />
+          </div>
+
+          <!-- Project Cards List -->
+          <div v-else-if="filteredProjects.length > 0" class="flex flex-col gap-8">
+            <ProjectCard
+              v-for="project in filteredProjects"
+              :key="project.id"
+              :project="project"
+            />
+          </div>
+
+          <!-- Empty State -->
+          <div
+            v-else
+            class="flex flex-col items-center justify-center rounded-4xl bg-surface-800 px-8 py-14 text-center"
+          >
+            <p class="text-2xl font-semibold text-surface-50">
+              No matching projects found
+            </p>
+            <p class="mt-2 max-w-md text-base text-surface-200">
+              Try adjusting your Minecraft version, modloader, or project category filters.
+            </p>
+            <button
+              v-if="hasAnyActiveFilter"
+              type="button"
+              class="mt-6 inline-flex h-13 items-center justify-center rounded-full bg-violet-800 px-6 text-xl font-semibold text-white violet-glow transition-colors hover:bg-violet-900 cursor-pointer"
+              @click="resetAllFilters"
+            >
+              Reset all filters
+            </button>
           </div>
         </div>
       </div>
-    </div>
+    </section>
   </div>
-
 </template>
-
-<style scoped>
-
-</style>

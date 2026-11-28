@@ -1,20 +1,27 @@
-use async_trait::async_trait; // For async trait methods
-use bytes::Bytes; // For reading/writing byte streams
-use std::path::PathBuf; // For file paths
+use std::error::Error;
+use std::path::Path;
 use std::sync::Arc;
+
+use async_trait::async_trait;
+use bytes::Bytes;
+
+pub type StorageError = Box<dyn Error + Send + Sync>;
+pub type StorageResult<T> = Result<T, StorageError>;
 
 #[async_trait]
 pub trait StorageTrait: Send + Sync {
-    async fn get(&self, path: &PathBuf) -> Result<Option<Bytes>, Box<dyn std::error::Error + Send + Sync>>;
-    async fn put(&self, path: &PathBuf, data: &Vec<u8>) -> Result<(), Box<dyn std::error::Error + Send + Sync>>;
-    async fn delete(&self, path: &PathBuf) -> Result<(), Box<dyn std::error::Error + Send + Sync>>;
-    async fn size(&self, path: &PathBuf) -> Result<Option<u64>, Box<dyn std::error::Error + Send + Sync>>;
-    async fn get_files(&self, path: &PathBuf) -> Result<Option<Vec<String>>, Box<dyn std::error::Error + Send + Sync>>;
+    async fn get(&self, path: &Path) -> StorageResult<Option<Bytes>>;
+    async fn put(&self, path: &Path, data: &[u8]) -> StorageResult<()>;
+    async fn delete(&self, path: &Path) -> StorageResult<()>;
+    #[allow(dead_code)]
+    async fn size(&self, path: &Path) -> StorageResult<Option<u64>>;
+    #[allow(dead_code)]
+    async fn get_files(&self, path: &Path) -> StorageResult<Option<Vec<String>>>;
 }
 
 #[derive(Clone)]
 pub struct StorageManager {
-    storage: Arc<dyn StorageTrait>, // Dynamically dispatched storage implementation
+    storage: Arc<dyn StorageTrait>,
 }
 
 impl StorageManager {
@@ -22,31 +29,28 @@ impl StorageManager {
         Self { storage }
     }
 
-    /// Retrieve a file from the given location
-    ///
-    /// `path` can't be absolute or it will override the base path.
-    pub async fn get(&self, path: &PathBuf) -> Result<Option<Bytes>, Box<dyn std::error::Error + Send + Sync>> {
+    /// Retrieve a file from relative `path` inside the configured storage root.
+    pub async fn get(&self, path: &Path) -> StorageResult<Option<Bytes>> {
         self.storage.get(path).await
     }
 
-    /// Writes a file to the given location
-    ///
-    /// `path` can't be absolute or it will override the base path.
-    pub async fn put(&self, path: &PathBuf, data: &Vec<u8>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    /// Write `data` to relative `path` inside the configured storage root.
+    pub async fn put(&self, path: &Path, data: &[u8]) -> StorageResult<()> {
         self.storage.put(path, data).await
     }
 
-    /// Deletes a file at the given location
-    ///
-    /// `path` can't be absolute or it will override the base path.
-    pub async fn delete(&self, path: &PathBuf) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    /// Delete a file at relative `path` inside the configured storage root.
+    pub async fn delete(&self, path: &Path) -> StorageResult<()> {
         self.storage.delete(path).await
     }
 
-    pub async fn size(&self, path: &PathBuf) -> Result<Option<u64>, Box<dyn std::error::Error + Send + Sync>> {
+    #[allow(dead_code)]
+    pub async fn size(&self, path: &Path) -> StorageResult<Option<u64>> {
         self.storage.size(path).await
     }
 
-    pub async fn get_files(&self, path: &PathBuf) -> Result<Option<Vec<String>>, Box<dyn std::error::Error + Send + Sync>> {
+    #[allow(dead_code)]
+    pub async fn get_files(&self, path: &Path) -> StorageResult<Option<Vec<String>>> {
         self.storage.get_files(path).await
-    }}
+    }
+}

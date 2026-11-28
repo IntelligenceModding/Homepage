@@ -6,21 +6,30 @@ keywords = ["homepage", "blog", "backend", "surrealdb", "s3"]
 license = "MIT"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.82.0"
+rust-version = "1.100.1"
 
 [profile.release]
 opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
 
 [dependencies]
-actix-web = "4.14.0"
-futures-util = "0.3.32"
-env_logger = "0.11.10"
-async-trait = "0.1.89"
-bytes = "1.12.0"
-tokio = { version = "1.52.3", features = ["fs", "rt-multi-thread"] }
-surrealdb = "3.2.0-beta.2"
-serde = { version = "1.0.228", features = ["derive"] }
-jsonwebtoken = "10.4.0"
-actix-web-httpauth = "0.8.2"
-dotenv = "0.15.0"
-log = "0.4.33"
+actix-web = "4.20"
+actix-cors = "0.7"
+actix-web-httpauth = "0.8"
+futures-util = "0.3"
+env_logger = "0.11"
+async-trait = "0.1"
+bytes = "1.12"
+tokio = { version = "1.54", features = ["fs", "rt-multi-thread", "macros", "time"] }
+surrealdb = { version = "4.0", features = ["protocol-ws", "protocol-http", "rustls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+jsonwebtoken = { version = "12.0", features = ["rust_crypto"] }
+argon2 = "0.6"
+dotenvy = "0.15"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1.29", features = ["v4"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+log = "0.4"

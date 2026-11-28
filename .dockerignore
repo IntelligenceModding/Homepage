@@ -1,0 +1,19 @@
+# Build artifacts & dependencies
+target/
+frontend/
+storage/
+
+# VCS & editor files
+.git/
+.github/
+.idea/
+.vscode/
+
+# Secrets & local config
+.env
+.env.*
+docker-compose*.yml
+
+# Docs
+*.md
+LICENSE

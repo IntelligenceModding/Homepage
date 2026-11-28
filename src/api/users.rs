@@ -1,19 +1,24 @@
-use std::path::PathBuf;
-use actix_web::{Error, get, HttpResponse, patch, put, Scope, web, post, delete};
+use std::path::Path;
+
 use actix_web::web::Json;
-use futures_util::StreamExt;
+use actix_web::{delete, get, patch, post, put, web, Error, HttpResponse, Scope};
 use log::error;
-use crate::definitions::{ User, UserData};
+
+use crate::api::{is_safe_path_segment, read_bounded_payload};
+use crate::auth::AdminUser;
+use crate::definitions::{hash_password, PublicUser, User, UserData};
 use crate::storage::database_manager::DatabaseManager;
 use crate::storage::storage_manager::StorageManager;
+
+const MAX_AVATAR_BYTES: usize = 5 * 1024 * 1024; // 5 MiB
 
 pub fn user_service() -> Scope {
     web::scope("/api/v1/users")
         .service(users_get)
+        .service(user_exists)
         .service(user_get)
         .service(user_delete)
         .service(user_post)
-        .service(user_exists)
         .service(user_patch)
         .service(user_picture_put)
         .service(user_picture_get)
@@ -21,70 +26,53 @@ pub fn user_service() -> Scope {
 
 #[get("")]
 async fn users_get(
-    user: User,
-    database_manager: web::Data<DatabaseManager>) -> Result<HttpResponse, Error> {
-
-    if !user.admin {
-        return Ok(HttpResponse::Unauthorized().finish())
-    }
-
-    let users = match database_manager.fetch_users().await {
-        Ok(users) => users,
-        Err(_) => {
-            return Ok(HttpResponse::InternalServerError().finish());
+    _admin: AdminUser,
+    database_manager: web::Data<DatabaseManager>,
+) -> Result<HttpResponse, Error> {
+    match database_manager.fetch_users().await {
+        Ok(users) => {
+            let public_users: Vec<PublicUser> = users.into_iter().map(PublicUser::from).collect();
+            Ok(HttpResponse::Ok().json(public_users))
         }
-    };
-    Ok(HttpResponse::Ok().json(users))
+        Err(err) => {
+            error!("Failed to fetch users: {err}");
+            Ok(HttpResponse::InternalServerError().finish())
+        }
+    }
 }
 
 #[get("/{userId}")]
 async fn user_get(
     user: User,
     path: web::Path<String>,
-    database_manager: web::Data<DatabaseManager>) -> Result<HttpResponse, Error> {
-
+    database_manager: web::Data<DatabaseManager>,
+) -> Result<HttpResponse, Error> {
     let user_id = path.into_inner();
-
     if !user.admin && !user.compare(&user_id) {
-        return Ok(HttpResponse::Unauthorized().finish())
+        return Ok(HttpResponse::Forbidden().finish());
     }
 
-    let found_user: Option<User> = match database_manager.fetch_user(user_id).await {
-        Ok(found_user) => {
-            found_user
-        },
-        Err(_) => {
-            return Ok(HttpResponse::InternalServerError().finish());
-        }
-    };
-
-    match found_user {
-        Some(found_user) => {
-            Ok(HttpResponse::Ok().json(found_user))
-        }
-        None => {
-            Ok(HttpResponse::NotFound().finish())
+    match database_manager.fetch_user(user_id).await {
+        Ok(Some(found_user)) => Ok(HttpResponse::Ok().json(PublicUser::from(found_user))),
+        Ok(None) => Ok(HttpResponse::NotFound().finish()),
+        Err(err) => {
+            error!("Failed to fetch user: {err}");
+            Ok(HttpResponse::InternalServerError().finish())
         }
     }
 }
 
 #[delete("/{userId}")]
 async fn user_delete(
-    user: User,
+    _admin: AdminUser,
     path: web::Path<String>,
-    database_manager: web::Data<DatabaseManager>) -> Result<HttpResponse, Error> {
-
-    let user_id = path.into_inner();
-
-    if !user.admin {
-        return Ok(HttpResponse::Unauthorized().finish())
-    }
-
-    match database_manager.delete_user(user_id).await {
-        Ok(_) => {
-            Ok(HttpResponse::Ok().finish())
-        },
-        Err(_) => {
+    database_manager: web::Data<DatabaseManager>,
+) -> Result<HttpResponse, Error> {
+    match database_manager.delete_user(path.into_inner()).await {
+        Ok(Some(_)) => Ok(HttpResponse::Ok().finish()),
+        Ok(None) => Ok(HttpResponse::NotFound().finish()),
+        Err(err) => {
+            error!("Failed to delete user: {err}");
             Ok(HttpResponse::InternalServerError().finish())
         }
     }
@@ -92,149 +80,150 @@ async fn user_delete(
 
 #[post("")]
 async fn user_post(
-    user: User,
+    _admin: AdminUser,
     body: Json<UserData>,
-    database_manager: web::Data<DatabaseManager>) -> Result<HttpResponse, Error> {
+    database_manager: web::Data<DatabaseManager>,
+) -> Result<HttpResponse, Error> {
+    let mut new_user = body.into_inner();
 
-    if !user.admin {
-        return Ok(HttpResponse::Unauthorized().finish())
+    let name_ok = new_user
+        .name
+        .as_deref()
+        .is_some_and(|n| !n.trim().is_empty());
+    let email_ok = new_user
+        .email
+        .as_deref()
+        .is_some_and(|e| !e.trim().is_empty());
+    let Some(raw_password) = new_user.password.as_deref().filter(|p| !p.is_empty()) else {
+        return Ok(HttpResponse::BadRequest().body("Username, email, and password are required"));
+    };
+    if !name_ok || !email_ok {
+        return Ok(HttpResponse::BadRequest().body("Username, email, and password are required"));
     }
 
-    let user = body.into_inner(); // Extract the user from Json
+    let hashed = match hash_password(raw_password) {
+        Ok(h) => h,
+        Err(err) => {
+            error!("Could not hash password: {err}");
+            return Ok(HttpResponse::InternalServerError().finish());
+        }
+    };
+    new_user.password = Some(hashed);
+    new_user.admin = Some(new_user.admin.unwrap_or(false));
 
-    match database_manager.add_user(user).await {
-        Ok(_) => {
+    match database_manager.add_user(new_user).await {
+        Ok(created) => {
+            let public_created: Vec<PublicUser> =
+                created.into_iter().map(PublicUser::from).collect();
+            Ok(HttpResponse::Created().json(public_created))
         }
         Err(err) => {
-            error!("Could not create user {err}");
-            return Ok(HttpResponse::InternalServerError().finish())
+            error!("Could not create user: {err}");
+            Ok(HttpResponse::Conflict().body(format!("Could not create user: {err}")))
         }
     }
-
-    Ok(HttpResponse::Ok().finish())
 }
-
 
 #[get("/exists/{userId}")]
 async fn user_exists(
     _user: User,
     path: web::Path<String>,
-    database_manager: web::Data<DatabaseManager>) -> Result<HttpResponse, Error> {
-
-    let user_id = path.into_inner();
-
-    match database_manager.fetch_user(user_id).await {
-        Ok(found_user) => {
-            match found_user {
-                Some(_) => {
-                    Ok(HttpResponse::Ok().finish())
-                }
-                None => {
-                    Ok(HttpResponse::NotFound().finish())
-                }
-            }
-        },
-        Err(_) => {
+    database_manager: web::Data<DatabaseManager>,
+) -> Result<HttpResponse, Error> {
+    match database_manager.fetch_user(path.into_inner()).await {
+        Ok(Some(_)) => Ok(HttpResponse::Ok().finish()),
+        Ok(None) => Ok(HttpResponse::NotFound().finish()),
+        Err(err) => {
+            error!("Failed to check user existence: {err}");
             Ok(HttpResponse::InternalServerError().finish())
         }
     }
-
 }
-
 
 #[patch("/{userId}")]
 async fn user_patch(
     user: User,
     body: Json<UserData>,
     path: web::Path<String>,
-    database_manager: web::Data<DatabaseManager>
+    database_manager: web::Data<DatabaseManager>,
 ) -> Result<HttpResponse, Error> {
     let user_id = path.into_inner();
-
     if !user.admin && !user.compare(&user_id) {
-        return Ok(HttpResponse::Unauthorized().finish())
+        return Ok(HttpResponse::Forbidden().finish());
     }
 
-    let found_user: Option<User> = match database_manager.fetch_user(user_id).await {
-        Ok(found_user) => found_user,
-        Err(_) => {
+    let mut modified_user = match database_manager.fetch_user(user_id).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return Ok(HttpResponse::NotFound().finish()),
+        Err(err) => {
+            error!("Failed to fetch user for patch: {err}");
             return Ok(HttpResponse::InternalServerError().finish());
         }
     };
 
-    match found_user {
-        None => {
-            Ok(HttpResponse::NotFound().finish())
+    let patch = body.into_inner();
+    if let Some(name) = patch.name.filter(|n| !n.trim().is_empty()) {
+        modified_user.name = name;
+    }
+    if user.admin {
+        if let Some(admin) = patch.admin {
+            modified_user.admin = admin;
         }
-        Some(mut modified_user) => {
-            // Apply partial updates based on the fields provided in the request body
-            if let Some(name) = body.name.clone() {
-                modified_user.name = name;
-            }
-            if let Some(admin) = body.admin.clone() {
-                modified_user.admin = admin;
-            }
-            if let Some(email) = body.email.clone() {
-                modified_user.email = email;
-            }
-            if let Some(password) = body.password.clone() {
-                modified_user.password = password;
-            }
-            if let Some(firstname) = body.firstname.clone() {
-                modified_user.firstname = Option::from(firstname);
-            }
-            if let Some(lastname) = body.lastname.clone() {
-                modified_user.lastname = Option::from(lastname);
-            }
-
-            match database_manager.update_user(&modified_user).await {
-                Ok(updated_user) => {
-                    // Create a new UserData instance without the password
-                    let response_data = UserData {
-                        name: updated_user.as_ref().map(|u| u.name.clone()),
-                        admin: updated_user.as_ref().map(|u| u.admin.clone()),
-                        email: updated_user.as_ref().map(|u| u.email.clone()),
-                        password: None,
-                        firstname: updated_user.as_ref().and_then(|u| u.firstname.clone()),
-                        lastname: updated_user.as_ref().and_then(|u| u.lastname.clone()),
-                    };
-                    Ok(HttpResponse::Ok().json(response_data))
-                }
-                Err(err) => {
-                    error!("Couldn't patch user {}", err);
-                    Ok(HttpResponse::InternalServerError().finish())
-                }
+    }
+    if let Some(email) = patch.email.filter(|e| !e.trim().is_empty()) {
+        modified_user.email = email;
+    }
+    if let Some(password) = patch.password.filter(|p| !p.is_empty()) {
+        match hash_password(&password) {
+            Ok(hashed) => modified_user.password = hashed,
+            Err(err) => {
+                error!("Could not hash updated password: {err}");
+                return Ok(HttpResponse::InternalServerError().finish());
             }
         }
     }
-}
+    if let Some(firstname) = patch.firstname {
+        modified_user.firstname = Some(firstname);
+    }
+    if let Some(lastname) = patch.lastname {
+        modified_user.lastname = Some(lastname);
+    }
 
+    match database_manager.update_user(&modified_user).await {
+        Ok(Some(updated_user)) => Ok(HttpResponse::Ok().json(PublicUser::from(updated_user))),
+        Ok(None) => Ok(HttpResponse::NotFound().finish()),
+        Err(err) => {
+            error!("Couldn't patch user: {err}");
+            Ok(HttpResponse::InternalServerError().finish())
+        }
+    }
+}
 
 #[put("/{userId}/image")]
 async fn user_picture_put(
     user: User,
     mut payload: web::Payload,
     path: web::Path<String>,
-    storage_manager: web::Data<StorageManager>) -> Result<HttpResponse, Error> {
+    storage_manager: web::Data<StorageManager>,
+) -> Result<HttpResponse, Error> {
     let user_id = path.into_inner();
-
-    let mut bytes = Vec::new();
-
     if !user.admin && !user.compare(&user_id) {
-        return Ok(HttpResponse::Unauthorized().finish())
+        return Ok(HttpResponse::Forbidden().finish());
+    }
+    if !is_safe_path_segment(&user_id) {
+        return Ok(HttpResponse::BadRequest().finish());
     }
 
-    while let Some(chunk) = payload.next().await {
-        let chunk = chunk.expect("Error reading chunk");
-        bytes.extend_from_slice(&chunk);
-    }
+    let bytes = match read_bounded_payload(&mut payload, MAX_AVATAR_BYTES).await {
+        Ok(b) => b,
+        Err(err) => return Ok(err.into_response("5 MiB")),
+    };
 
-    match storage_manager.put(&PathBuf::from(format!("userimages/{}", user_id)), &bytes).await {
-        Ok(_) => {
-            Ok(HttpResponse::Ok().finish())
-        }
+    let storage_rel = format!("userimages/{user_id}");
+    match storage_manager.put(Path::new(&storage_rel), &bytes).await {
+        Ok(()) => Ok(HttpResponse::Ok().finish()),
         Err(err) => {
-            error!("Couldn't save picture {}", err);
+            error!("Couldn't save picture: {err}");
             Ok(HttpResponse::InternalServerError().finish())
         }
     }
@@ -242,34 +231,20 @@ async fn user_picture_put(
 
 #[get("/{userId}/image")]
 async fn user_picture_get(
-    mut payload: web::Payload,
     path: web::Path<String>,
-    storage_manager: web::Data<StorageManager>) -> Result<HttpResponse, Error> {
+    storage_manager: web::Data<StorageManager>,
+) -> Result<HttpResponse, Error> {
     let user_id = path.into_inner();
-
-    let mut bytes = Vec::new();
-
-    while let Some(chunk) = payload.next().await {
-        let chunk = chunk.expect("Error reading chunk");
-        bytes.extend_from_slice(&chunk);
+    if !is_safe_path_segment(&user_id) {
+        return Ok(HttpResponse::BadRequest().finish());
     }
 
-    let full_path = PathBuf::from(format!("userimages/{}", user_id));
-    match storage_manager.get(&full_path).await {
-        Ok(file_data) => {
-            match file_data {
-                Some(data) => {
-                    Ok(HttpResponse::Ok()
-                        .content_type("image/png")
-                        .body(data))
-                }
-                None => {
-                    Ok(HttpResponse::NotFound().finish())
-                }
-            }
-        }
+    let storage_rel = format!("userimages/{user_id}");
+    match storage_manager.get(Path::new(&storage_rel)).await {
+        Ok(Some(data)) => Ok(HttpResponse::Ok().content_type("image/png").body(data)),
+        Ok(None) => Ok(HttpResponse::NotFound().finish()),
         Err(err) => {
-            error!("Couldn't serve picture {}", err);
+            error!("Couldn't serve picture: {err}");
             Ok(HttpResponse::InternalServerError().finish())
         }
     }

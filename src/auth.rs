@@ -1,23 +1,29 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::time::SystemTime;
-use actix_web::{Error, error, FromRequest, get, HttpRequest, HttpResponse, post, Scope, web};
+
 use actix_web::dev::Payload;
 use actix_web::web::{Data, Json};
+use actix_web::{error, get, post, web, Error, FromRequest, HttpRequest, HttpResponse, Scope};
 use actix_web_httpauth::extractors::bearer::BearerAuth;
-use jsonwebtoken::{encode, decode, Header as JwtHeader, Algorithm, Validation, EncodingKey, DecodingKey, errors::Result as JwtResult};
+use jsonwebtoken::{
+    decode, encode, errors::Result as JwtResult, Algorithm, DecodingKey, EncodingKey,
+    Header as JwtHeader, Validation,
+};
 use log::error;
 use serde::{Deserialize, Serialize};
-use surrealdb::types::ToSql;
-use crate::definitions::{User};
+
+use crate::definitions::{record_id_key_to_string, PublicUser, User};
 use crate::storage::database_manager::DatabaseManager;
+
+const JWT_EXPIRY_SECONDS: usize = 30 * 24 * 60 * 60; // 30 days
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Claims {
-    exp: usize,          // Required (validate_exp defaults to true in validation). Expiration time (as UTC timestamp)
-    iat: usize,          // Optional. Issued at (as UTC timestamp)
-    iss: String,         // Optional. Issuer
-    sub: String,         // Optional. Subject (whom token refers to)
+    exp: usize,
+    iat: usize,
+    iss: String,
+    sub: String,
 }
 
 #[derive(Clone)]
@@ -28,8 +34,12 @@ pub(crate) struct AuthManager {
 }
 
 impl AuthManager {
-    pub(crate) fn new(algorithm: Algorithm, encoding_key: EncodingKey, decoding_key: DecodingKey) -> Self {
-        AuthManager {
+    pub(crate) fn new(
+        algorithm: Algorithm,
+        encoding_key: EncodingKey,
+        decoding_key: DecodingKey,
+    ) -> Self {
+        Self {
             algorithm,
             encoding_key,
             decoding_key,
@@ -40,46 +50,63 @@ impl AuthManager {
         encode(&JwtHeader::new(self.algorithm), claims, &self.encoding_key)
     }
 
-    fn validate_token(&self, token: String) -> JwtResult<Claims> {
-        Ok(decode::<Claims>(&token, &self.decoding_key, &Validation::new(self.algorithm))?.claims)
+    fn validate_token(&self, token: &str) -> JwtResult<Claims> {
+        Ok(decode::<Claims>(token, &self.decoding_key, &Validation::new(self.algorithm))?.claims)
     }
 }
 
+/// Actix-Web extractor for any authenticated user.
 impl FromRequest for User {
     type Error = Error;
     type Future = Pin<Box<dyn Future<Output = Result<Self, Self::Error>>>>;
 
     fn from_request(req: &HttpRequest, _: &mut Payload) -> Self::Future {
+        let Some(auth_manager) = req.app_data::<Data<AuthManager>>().cloned() else {
+            return Box::pin(async { Err(error::ErrorInternalServerError("AuthManager missing")) });
+        };
+        let Some(database_manager) = req.app_data::<Data<DatabaseManager>>().cloned() else {
+            return Box::pin(async {
+                Err(error::ErrorInternalServerError("DatabaseManager missing"))
+            });
+        };
         let req = req.clone();
 
-        let auth_manager = req.app_data::<Data<AuthManager>>().unwrap().get_ref().clone();
-        let database_manager = req.app_data::<Data<DatabaseManager>>().unwrap().get_ref().clone();
-
         Box::pin(async move {
-            let bearer_auth = BearerAuth::from_request(&req, &mut Payload::None).await;
-            match bearer_auth {
-                Ok(auth) => {
-                    let token = auth.token();
+            let auth = BearerAuth::from_request(&req, &mut Payload::None)
+                .await
+                .map_err(|_| error::ErrorUnauthorized("Missing or invalid bearer token"))?;
 
-                    match auth_manager.validate_token(token.to_string()) {
-                        Ok(claims) => {
-                            match database_manager.fetch_user(claims.sub).await {
-                                Ok(user) => {
-                                    match user {
-                                        Some(user) => Ok(user),
-                                        None => Err(error::ErrorUnauthorized("User not found"))
-                                    }
-                                },
-                                Err(err) => {
-                                    error!("{}", err);
-                                    Err(error::ErrorUnauthorized("Failed to fetch user from database"))
-                                }
-                            }
-                        },
-                        Err(_) => Err(error::ErrorUnauthorized("Invalid token"))
-                    }
-                },
-                Err(_) => Err(error::ErrorUnauthorized("Invalid token"))
+            let claims = auth_manager
+                .validate_token(auth.token())
+                .map_err(|_| error::ErrorUnauthorized("Invalid token"))?;
+
+            match database_manager.fetch_user(claims.sub).await {
+                Ok(Some(user)) => Ok(user),
+                Ok(None) => Err(error::ErrorUnauthorized("User not found")),
+                Err(err) => {
+                    error!("Failed to fetch user from database: {err}");
+                    Err(error::ErrorUnauthorized("Failed to fetch user from database"))
+                }
+            }
+        })
+    }
+}
+
+/// Actix-Web extractor enforcing administrator privileges (`user.admin == true`).
+pub struct AdminUser(pub User);
+
+impl FromRequest for AdminUser {
+    type Error = Error;
+    type Future = Pin<Box<dyn Future<Output = Result<Self, Self::Error>>>>;
+
+    fn from_request(req: &HttpRequest, payload: &mut Payload) -> Self::Future {
+        let fut = User::from_request(req, payload);
+        Box::pin(async move {
+            let user = fut.await?;
+            if user.admin {
+                Ok(Self(user))
+            } else {
+                Err(error::ErrorForbidden("Admin privileges required"))
             }
         })
     }
@@ -92,8 +119,9 @@ struct LoginCredentials {
 }
 
 #[derive(Serialize)]
-struct LoginToken {
-    token: String
+struct LoginResponse {
+    token: String,
+    user: PublicUser,
 }
 
 pub fn auth_service() -> Scope {
@@ -108,39 +136,46 @@ async fn auth_login(
     database_manager: Data<DatabaseManager>,
     auth_manager: Data<AuthManager>,
 ) -> Result<HttpResponse, Error> {
-    let user = database_manager.fetch_user(login_credentials.username.clone()).await;
-    match user {
-        Ok(user) => {
-            match user {
-                Some(user) => {
-                    if user.validate_password(login_credentials.password.clone()) {
-                        let iat = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs() as usize;
-                        let claims = Claims {
-                            exp: iat + (30 * 24 * 60 * 60),
-                            iat,
-                            iss: "intelligence".to_string(),
-                            sub: user.id.key.to_sql(),
-                        };
+    let found = database_manager
+        .fetch_user(login_credentials.username.clone())
+        .await
+        .map_err(|err| {
+            error!("Failed to query user on login: {err}");
+            error::ErrorInternalServerError("Failed to fetch user from database")
+        })?;
 
-                        match auth_manager.create_token(&claims) {
-                            Ok(token) => Ok(HttpResponse::Ok().json(LoginToken { token })),
-                            Err(_) => Err(error::ErrorInternalServerError("Failed to create token"))
-                        }
-                    } else {
-                        Err(error::ErrorUnauthorized("Invalid credentials"))
-                    }
-                },
-                None => Err(error::ErrorUnauthorized("Invalid credentials"))
-            }
-        },
-        Err(err) => {
-            error!("{}", err);
-            Err(error::ErrorUnauthorized("Failed to fetch user from database"))
-        }
+    let Some(user) = found else {
+        return Err(error::ErrorUnauthorized("Invalid credentials"));
+    };
+
+    if !user.validate_password(&login_credentials.password) {
+        return Err(error::ErrorUnauthorized("Invalid credentials"));
     }
+
+    let iat = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_err(|_| error::ErrorInternalServerError("System clock error"))?
+        .as_secs() as usize;
+
+    let claims = Claims {
+        exp: iat + JWT_EXPIRY_SECONDS,
+        iat,
+        iss: "intelligence".to_string(),
+        sub: record_id_key_to_string(&user.id.key),
+    };
+
+    let token = auth_manager.create_token(&claims).map_err(|err| {
+        error!("Failed to create JWT token: {err}");
+        error::ErrorInternalServerError("Failed to create token")
+    })?;
+
+    Ok(HttpResponse::Ok().json(LoginResponse {
+        token,
+        user: PublicUser::from(user),
+    }))
 }
 
 #[get("/me")]
 async fn auth_me(user: User) -> Result<HttpResponse, Error> {
-    Ok(HttpResponse::Ok().json(user))
+    Ok(HttpResponse::Ok().json(PublicUser::from(user)))
 }

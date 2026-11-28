@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     // ... your other options
+    "noEmit": true,
     "allowJs": true,
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,

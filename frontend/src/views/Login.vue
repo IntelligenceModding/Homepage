@@ -1,61 +1,125 @@
 <script setup lang="ts">
-
-import {ref} from "vue";
-import {auth} from "@/scripts/data";
-import {useRouter} from "vue-router";
+import { ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import InputText from 'primevue/inputtext';
+import { auth } from '@/scripts/data';
 
-const router = useRouter()
-const password = ref("")
-const email = ref("")
+defineOptions({ name: 'LoginPage' });
 
-let invalid = false;
+const route = useRoute();
+const router = useRouter();
+const username = ref('');
+const password = ref('');
+const invalid = ref(false);
+const isSubmitting = ref(false);
 
-async function login() {
-  const valid = await auth(email.value, password.value);
+async function login(): Promise<void> {
+  if (!username.value.trim() || !password.value) {
+    invalid.value = true;
+    return;
+  }
 
-  if (valid) {
-    await router.push({name: "myprofile"})
-  } else {
-    invalid = true;
-    password.value = "";
+  invalid.value = false;
+  isSubmitting.value = true;
+
+  try {
+    const valid = await auth(username.value.trim(), password.value);
+    if (valid) {
+      const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/studio';
+      await router.push(redirect);
+    } else {
+      invalid.value = true;
+      password.value = '';
+    }
+  } finally {
+    isSubmitting.value = false;
   }
 }
-
 </script>
 
 <template>
-  <div
-      class="px-6 py-20 md:px-12 lg:px-20 flex h-screen w-screen items-center justify-center bg-[linear-gradient(-225deg,var(--p-primary-500),var(--p-primary-700)_48%,var(--p-primary-800))] dark:bg-[linear-gradient(-225deg,var(--p-primary-400),var(--p-primary-600)_48%,var(--p-primary-800))]"
-  >
-    <div class="p-12 shadow-lg text-center lg:w-[30rem] backdrop-blur-md rounded-xl bg-[rgba(255,255,255,0.1)]">
-      <div class="text-4xl font-medium mb-12 text-primary-contrast">Intelligence Modding</div>
-      <InputText
-          type="email"
-          class="!appearance-none placeholder:!text-primary-contrast/40 !border-0 !p-4 !w-full !outline-0 !text-xl !block !mb-6 !bg-white/10 !text-primary-contrast/70 !rounded-full"
-          placeholder="Username"
-          v-model="email"
-      />
-      <InputText
-          type="password"
-          class="placeholder:!text-primary-contrast/40 !border-0 !p-4 !w-full !outline-0 !text-xl !mb-6 !bg-white/10 !text-primary-contrast/70 !rounded-full"
-          placeholder="Password"
-          v-model="password"
-      />
-      <button
-          type="button"
-          class="max-w-40 w-full rounded-full appearance-none border-0 p-4 outline-0 text-xl mb-6 font-medium bg-white/30 hover:bg-white/40 active:bg-white/20 text-primary-contrast/80 cursor-pointer transition-colors duration-150"
-          @click="login">
+  <div class="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-surface-900 px-6 py-16">
+    <img
+      src="/backgrounds/bg-island-sunset.jpg"
+      alt=""
+      aria-hidden="true"
+      class="absolute inset-0 size-full object-cover opacity-45"
+    />
+    <div
+      class="absolute inset-0 bg-gradient-to-b from-surface-900/70 via-surface-900/80 to-surface-900"
+      aria-hidden="true"
+    />
 
-        Sign In
-      </button>
-      <div v-if="invalid" class="flex justify-center">
-        <p class="text-red-500 font-bold">Could not find user</p>
+    <form
+      class="relative z-10 w-full max-w-md rounded-4xl border border-surface-700 bg-surface-800/95 p-8 sm:p-12 text-center shadow-2xl shadow-black/50 backdrop-blur-md"
+      @submit.prevent="login"
+    >
+      <router-link to="/" class="inline-flex flex-col items-center gap-4">
+        <img
+          src="/BH_INH_Logo_2.png"
+          alt="Intelligence Modding Logo"
+          width="72"
+          height="72"
+          class="size-18 rounded-2xl object-cover"
+        />
+        <span class="text-3xl font-semibold tracking-tight text-surface-50">
+          Intelligence Modding
+        </span>
+      </router-link>
+
+      <p class="mt-2 mb-8 text-base text-surface-400">
+        Sign in to manage blog entries and projects
+      </p>
+
+      <div class="flex flex-col gap-4 text-left">
+        <label class="block">
+          <span class="sr-only">Username or Email</span>
+          <InputText
+            v-model="username"
+            type="text"
+            autocomplete="username"
+            placeholder="Username or Email"
+            class="!w-full !rounded-full !border-2 !border-surface-700 !bg-surface-900 !px-6 !py-3.5 !text-lg !text-surface-50 placeholder:!text-surface-500 focus:!border-violet-800 !outline-none"
+          />
+        </label>
+
+        <label class="block">
+          <span class="sr-only">Password</span>
+          <InputText
+            v-model="password"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Password"
+            class="!w-full !rounded-full !border-2 !border-surface-700 !bg-surface-900 !px-6 !py-3.5 !text-lg !text-surface-50 placeholder:!text-surface-500 focus:!border-violet-800 !outline-none"
+          />
+        </label>
       </div>
-    </div>
+
+      <button
+        type="submit"
+        :disabled="isSubmitting"
+        class="mt-8 inline-flex h-13 w-full max-w-52 items-center justify-center rounded-full bg-violet-800 px-8 text-xl font-semibold text-white violet-glow transition-all hover:bg-violet-900 disabled:opacity-60 cursor-pointer"
+      >
+        {{ isSubmitting ? 'Signing in...' : 'Sign In' }}
+      </button>
+
+      <p
+        v-if="invalid"
+        role="alert"
+        class="mt-5 rounded-xl border border-sky-800 bg-surface-900 px-4 py-2 text-sm font-semibold text-surface-200"
+      >
+        Invalid credentials or backend offline
+      </p>
+
+      <div class="mt-8 border-t border-surface-700 pt-6">
+        <router-link
+          to="/"
+          class="inline-flex items-center gap-2 text-sm font-semibold text-surface-400 transition-colors hover:text-surface-50"
+        >
+          <i class="pi pi-arrow-left text-xs" />
+          <span>Return to Homepage</span>
+        </router-link>
+      </div>
+    </form>
   </div>
 </template>
-
-<style scoped>
-
-</style>

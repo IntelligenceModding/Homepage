@@ -27,3 +27,6 @@ frontend/next-env.d.ts
 
 # rust
 /target
+
+# Upload path test storage for backend
+/storage

@@ -659,19 +659,40 @@ export const IntelligencePreset = definePreset(Aura, {
   },
   components: {
     checkbox: {
+      root: {
+        borderRadius: "3px"
+      },
       colorScheme: {
         light: {
           root: {
-            background: "{surface.800}",
-            borderColor: "{surface.600}",
-            hoverBorderColor: "{surface.500}"
+            background: "transparent",
+            checkedBackground: "{violet.800}",
+            checkedHoverBackground: "{violet.900}",
+            borderColor: "{slate.500}",
+            hoverBorderColor: "{violet.800}",
+            checkedBorderColor: "{violet.800}",
+            checkedHoverBorderColor: "{violet.900}"
+          },
+          icon: {
+            color: "{slate.50}",
+            checkedColor: "{slate.50}",
+            checkedHoverColor: "{slate.50}"
           }
         },
         dark: {
           root: {
-            background: "{surface.800}",
-            borderColor: "{surface.600}",
-            hoverBorderColor: "{surface.500}"
+            background: "transparent",
+            checkedBackground: "{violet.800}",
+            checkedHoverBackground: "{violet.900}",
+            borderColor: "{slate.500}",
+            hoverBorderColor: "{violet.800}",
+            checkedBorderColor: "{violet.800}",
+            checkedHoverBorderColor: "{violet.900}"
+          },
+          icon: {
+            color: "{slate.50}",
+            checkedColor: "{slate.50}",
+            checkedHoverColor: "{slate.50}"
           }
         }
       }

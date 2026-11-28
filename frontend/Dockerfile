@@ -5,7 +5,7 @@ COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 
 COPY . .
-RUN bun run build
+RUN bun run type-check && bun run build-only
 
 FROM nginx:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf

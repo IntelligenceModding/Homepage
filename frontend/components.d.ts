@@ -12,35 +12,25 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
-    Button: typeof import('primevue/button')['default']
-    Checkbox: typeof import('primevue/checkbox')['default']
-    Column: typeof import('primevue/column')['default']
-    DataTable: typeof import('primevue/datatable')['default']
-    Dialog: typeof import('primevue/dialog')['default']
-    FloatLabel: typeof import('primevue/floatlabel')['default']
-    IconField: typeof import('primevue/iconfield')['default']
-    InputIcon: typeof import('primevue/inputicon')['default']
-    InputText: typeof import('primevue/inputtext')['default']
-    Menu: typeof import('primevue/menu')['default']
+    FilterPill: typeof import('./src/components/FilterPill.vue')['default']
+    MarkdownContent: typeof import('./src/components/MarkdownContent.vue')['default']
+    MarkdownEditor: typeof import('./src/components/MarkdownEditor.vue')['default']
+    ProjectCard: typeof import('./src/components/ProjectCard.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
-    Toast: typeof import('primevue/toast')['default']
+    SiteFooter: typeof import('./src/components/SiteFooter.vue')['default']
+    SiteNavbar: typeof import('./src/components/SiteNavbar.vue')['default']
   }
 }
 
 // For TSX support
 declare global {
-  const Button: typeof import('primevue/button')['default']
-  const Checkbox: typeof import('primevue/checkbox')['default']
-  const Column: typeof import('primevue/column')['default']
-  const DataTable: typeof import('primevue/datatable')['default']
-  const Dialog: typeof import('primevue/dialog')['default']
-  const FloatLabel: typeof import('primevue/floatlabel')['default']
-  const IconField: typeof import('primevue/iconfield')['default']
-  const InputIcon: typeof import('primevue/inputicon')['default']
-  const InputText: typeof import('primevue/inputtext')['default']
-  const Menu: typeof import('primevue/menu')['default']
+  const FilterPill: typeof import('./src/components/FilterPill.vue')['default']
+  const MarkdownContent: typeof import('./src/components/MarkdownContent.vue')['default']
+  const MarkdownEditor: typeof import('./src/components/MarkdownEditor.vue')['default']
+  const ProjectCard: typeof import('./src/components/ProjectCard.vue')['default']
   const RouterLink: typeof import('vue-router')['RouterLink']
   const RouterView: typeof import('vue-router')['RouterView']
-  const Toast: typeof import('primevue/toast')['default']
+  const SiteFooter: typeof import('./src/components/SiteFooter.vue')['default']
+  const SiteNavbar: typeof import('./src/components/SiteNavbar.vue')['default']
 }

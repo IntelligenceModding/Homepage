@@ -5,7 +5,6 @@
 @import "tailwindcss";
 @import "tailwindcss-primeui";
 
-/* Optional: If you want to use PrimeVue's design tokens as Tailwind variables */
 @theme {
   --color-primary: var(--p-primary-color);
   --color-primary-contrast: var(--p-primary-contrast-color);
@@ -13,9 +12,51 @@
 }
 
 html {
-  font-size: clamp(16px, 1rem + 0.4vw, 22px);
+  font-size: 16px;
+  scroll-behavior: smooth;
+  background-color: var(--p-surface-900, #0f172a);
+  color: var(--p-surface-50, #f8fafc);
 }
 
 body {
+  margin: 0;
   font-family: var(--font-sans);
+  background-color: var(--p-surface-900, #0f172a);
+  color: var(--p-surface-50, #f8fafc);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Signature ENDI violet pill glow */
+.violet-glow {
+  filter: drop-shadow(0 0 4px rgb(91 33 182 / 0.6));
+}
+
+/* Match PrimeVue Checkbox to ENDI violet accent */
+.p-checkbox {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.p-checkbox-box {
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 0.1875rem;
+}
+
+.p-checkbox-checked .p-checkbox-box {
+  background-color: var(--p-violet-800, #5b21b6);
+  border-color: var(--p-violet-800, #5b21b6);
+}
+
+/* Smooth white-to-violet hover tint for social icons */
+.social-icon-hover {
+  transition: filter 200ms ease, transform 200ms ease;
+}
+
+.group:hover .social-icon-hover,
+.social-icon-hover:hover {
+  filter: brightness(0) saturate(100%) invert(17%) sepia(78%) saturate(4280%) hue-rotate(259deg)
+    brightness(80%) contrast(102%);
+  transform: translateY(-2px);
 }

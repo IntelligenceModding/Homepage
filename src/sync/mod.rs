@@ -1,0 +1,555 @@
+pub mod helpers;
+mod providers;
+
+use std::env;
+use std::time::Duration;
+
+use log::{info, warn};
+use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, USER_AGENT};
+use serde::Serialize;
+
+use crate::definitions::{LatestRelease, ProjectLink, ProjectRecord};
+use crate::storage::database_manager::DatabaseManager;
+pub use crate::sync::helpers::*;
+use crate::sync::providers::SyncedReleasePatch;
+
+const DEFAULT_USER_AGENT: &str =
+    "IntelligenceModding/homepage (https://github.com/IntelligenceModding)";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SyncSourcePreference {
+    Auto,
+    CurseForge,
+    Modrinth,
+    GitHub,
+}
+
+impl SyncSourcePreference {
+    pub fn from_opt_str(raw: Option<&str>) -> Self {
+        match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+            Some("curseforge" | "cf") => Self::CurseForge,
+            Some("modrinth" | "mr") => Self::Modrinth,
+            Some("github" | "gh") => Self::GitHub,
+            _ => Self::Auto,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct ReleaseSyncer {
+    pub(crate) client: reqwest::Client,
+    pub(crate) github_token: Option<String>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncSummary {
+    pub synced: usize,
+    pub skipped: usize,
+    pub failed: usize,
+}
+
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncedReleasePreview {
+    pub latest_version: String,
+    pub updated_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub downloads: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub minecraft_versions: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mod_loaders: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    pub latest_release: LatestRelease,
+}
+
+impl From<SyncedReleasePatch> for SyncedReleasePreview {
+    fn from(patch: SyncedReleasePatch) -> Self {
+        Self {
+            latest_version: patch.latest_version,
+            updated_at: patch.updated_at,
+            downloads: patch.downloads,
+            minecraft_versions: patch.minecraft_versions,
+            display_version: patch.display_version,
+            mod_loaders: patch.mod_loaders,
+            license: patch.license,
+            latest_release: patch.latest_release,
+        }
+    }
+}
+
+impl ReleaseSyncer {
+    pub fn new() -> Self {
+        let user_agent =
+            env::var("SYNC_USER_AGENT").unwrap_or_else(|_| DEFAULT_USER_AGENT.to_string());
+        let github_token = env::var("GITHUB_TOKEN")
+            .ok()
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty());
+
+        let mut headers = HeaderMap::new();
+        if let Ok(val) = HeaderValue::from_str(&user_agent) {
+            headers.insert(USER_AGENT, val);
+        }
+        headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
+
+        let client = reqwest::Client::builder()
+            .default_headers(headers)
+            .timeout(Duration::from_secs(15))
+            .build()
+            .expect("failed to build HTTP client for release sync");
+
+        Self {
+            client,
+            github_token,
+        }
+    }
+
+    fn merge_modrinth_and_curseforge(
+        mr: SyncedReleasePatch,
+        cf: SyncedReleasePatch,
+    ) -> SyncedReleasePatch {
+        let total_downloads = mr.raw_downloads.unwrap_or(0) + cf.raw_downloads.unwrap_or(0);
+        let mut combined_versions = mr.raw_game_versions.clone();
+        combined_versions.extend(cf.raw_game_versions.clone());
+        let (mc_buckets, display_version) = normalize_mc_versions(&combined_versions);
+
+        let mut combined_loaders = mr.mod_loaders.clone().unwrap_or_default();
+        if let Some(cf_loaders) = cf.mod_loaders.as_ref() {
+            for loader in cf_loaders {
+                if !combined_loaders.iter().any(|l| l == loader) {
+                    combined_loaders.push(loader.clone());
+                }
+            }
+        }
+
+        let license = mr.license.clone().or_else(|| cf.license.clone());
+        let mr_changelog = mr.latest_release.changelog.clone();
+
+        let diff_ms = (cf.published_millis - mr.published_millis).abs();
+        let use_cf = if diff_ms <= 60_000 {
+            cf.latest_release.release_type == "release"
+                && mr.latest_release.release_type != "release"
+        } else {
+            cf.published_millis > mr.published_millis
+        };
+
+        let mut winner = if use_cf { cf } else { mr };
+        if winner.latest_release.changelog.trim().is_empty() && !mr_changelog.trim().is_empty() {
+            winner.latest_release.changelog = mr_changelog;
+        }
+        winner.raw_downloads = Some(total_downloads);
+        winner.downloads = Some(format_downloads(total_downloads));
+        winner.partial_downloads = false;
+        winner.raw_game_versions = combined_versions;
+        winner.minecraft_versions = (!mc_buckets.is_empty()).then_some(mc_buckets);
+        if display_version.is_some() {
+            winner.display_version = display_version;
+        }
+        if !combined_loaders.is_empty() {
+            winner.mod_loaders = Some(combined_loaders);
+        }
+        if license.is_some() {
+            winner.license = license;
+        }
+        winner
+    }
+
+    async fn resolve_patch_for_links(
+        &self,
+        slug_for_log: &str,
+        project_title: &str,
+        links: &[ProjectLink],
+        project_cf_token: Option<&str>,
+        preference: SyncSourcePreference,
+    ) -> Result<SyncedReleasePatch, String> {
+        let cf_tokens = project_cf_token.map(split_tokens).unwrap_or_default();
+
+        match preference {
+            SyncSourcePreference::CurseForge => {
+                let target = extract_curseforge_project(links).ok_or_else(|| {
+                    "Project has no CurseForge project link (e.g. https://www.curseforge.com/minecraft/mc-mods/...)"
+                        .to_string()
+                })?;
+                let mut cf_patch = self
+                    .fetch_from_curseforge(project_title, &target, &cf_tokens)
+                    .await?;
+                if let Some(mr_slug) = extract_modrinth_slug(links) {
+                    match self.fetch_from_modrinth(&mr_slug).await {
+                        Ok(mr_patch) => {
+                            let total = cf_patch.raw_downloads.unwrap_or(0)
+                                + mr_patch.raw_downloads.unwrap_or(0);
+                            cf_patch.raw_downloads = Some(total);
+                            cf_patch.downloads = Some(format_downloads(total));
+                            if cf_patch.license.is_none() {
+                                cf_patch.license = mr_patch.license;
+                            }
+                            if cf_patch.latest_release.changelog.trim().is_empty()
+                                && cf_patch.latest_version == mr_patch.latest_version
+                            {
+                                cf_patch.latest_release.changelog =
+                                    mr_patch.latest_release.changelog;
+                            }
+                        }
+                        Err(_) => {
+                            cf_patch.partial_downloads = true;
+                        }
+                    }
+                }
+                Ok(cf_patch)
+            }
+            SyncSourcePreference::Modrinth => {
+                let mr_slug = extract_modrinth_slug(links)
+                    .ok_or_else(|| "Project has no Modrinth project link".to_string())?;
+                let mut mr_patch = self.fetch_from_modrinth(&mr_slug).await?;
+                if let Some(target) = extract_curseforge_project(links) {
+                    match self
+                        .fetch_from_curseforge(project_title, &target, &cf_tokens)
+                        .await
+                    {
+                        Ok(cf_patch) => {
+                            let total = mr_patch.raw_downloads.unwrap_or(0)
+                                + cf_patch.raw_downloads.unwrap_or(0);
+                            mr_patch.raw_downloads = Some(total);
+                            mr_patch.downloads = Some(format_downloads(total));
+                        }
+                        Err(_) => {
+                            mr_patch.partial_downloads = true;
+                        }
+                    }
+                }
+                Ok(mr_patch)
+            }
+            SyncSourcePreference::GitHub => {
+                let (owner, repo) = extract_github_repo(links)
+                    .ok_or_else(|| "Project has no GitHub repository link".to_string())?;
+                self.fetch_from_github(&owner, &repo).await
+            }
+            SyncSourcePreference::Auto => {
+                let mut last_err = None;
+                let has_mr = extract_modrinth_slug(links);
+                let has_cf = extract_curseforge_project(links);
+
+                let mut mr_patch = None;
+                let mut cf_patch = None;
+
+                if let Some(ref mr_slug) = has_mr {
+                    match self.fetch_from_modrinth(mr_slug).await {
+                        Ok(found) => mr_patch = Some(found),
+                        Err(err) => {
+                            warn!("Modrinth sync failed for '{slug_for_log}': {err}");
+                            last_err = Some(err);
+                        }
+                    }
+                }
+
+                // Always attempt CurseForge lookup when linked so CurseForge downloads and releases
+                // are combined (via Author token, Core API key, or public CFWidget mirror).
+                if let Some(ref target) = has_cf {
+                    match self
+                        .fetch_from_curseforge(project_title, target, &cf_tokens)
+                        .await
+                    {
+                        Ok(found) => cf_patch = Some(found),
+                        Err(err) => {
+                            if mr_patch.is_none() {
+                                if !cf_tokens.is_empty() {
+                                    warn!("CurseForge sync failed for '{slug_for_log}': {err}");
+                                }
+                                last_err = Some(err);
+                            }
+                        }
+                    }
+                }
+
+                match (mr_patch, cf_patch) {
+                    (Some(mr), Some(cf)) => Ok(Self::merge_modrinth_and_curseforge(mr, cf)),
+                    (Some(mut mr), None) => {
+                        if has_cf.is_some() {
+                            mr.partial_downloads = true;
+                        }
+                        Ok(mr)
+                    }
+                    (None, Some(mut cf)) => {
+                        if has_mr.is_some() {
+                            cf.partial_downloads = true;
+                        }
+                        Ok(cf)
+                    }
+                    (None, None) => {
+                        if let Some((owner, repo)) = extract_github_repo(links) {
+                            match self.fetch_from_github(&owner, &repo).await {
+                                Ok(found) => return Ok(found),
+                                Err(err) => {
+                                    warn!("GitHub sync failed for '{slug_for_log}': {err}");
+                                    last_err = Some(err);
+                                }
+                            }
+                        }
+
+                        Err(last_err.unwrap_or_else(|| {
+                            "Project has no Modrinth, CurseForge, or GitHub repository link"
+                                .to_string()
+                        }))
+                    }
+                }
+            }
+        }
+    }
+
+    pub async fn preview_sync(
+        &self,
+        title: Option<&str>,
+        links: &[ProjectLink],
+        curseforge_token: Option<&str>,
+        preference: SyncSourcePreference,
+    ) -> Result<SyncedReleasePreview, String> {
+        let patch = self
+            .resolve_patch_for_links(
+                "preview",
+                title.unwrap_or(""),
+                links,
+                curseforge_token,
+                preference,
+            )
+            .await?;
+        Ok(SyncedReleasePreview::from(patch))
+    }
+
+    pub async fn sync_project_with_source(
+        &self,
+        db: &DatabaseManager,
+        mut project: ProjectRecord,
+        links_override: Option<Vec<ProjectLink>>,
+        token_override: Option<String>,
+        preference: SyncSourcePreference,
+    ) -> Result<ProjectRecord, String> {
+        if let Some(override_links) = links_override.filter(|l| !l.is_empty()) {
+            project.links = override_links;
+        }
+        if let Some(tok) = token_override
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+        {
+            project.curseforge_token = Some(tok);
+        }
+
+        let patch = self
+            .resolve_patch_for_links(
+                &project.slug,
+                &project.title,
+                &project.links,
+                project.curseforge_token.as_deref(),
+                preference,
+            )
+            .await?;
+
+        let record_id = project.id.clone();
+        let is_resource_pack = project.project_type == "resource-pack";
+        let existing_approx_downloads = parse_approx_downloads(&project.downloads);
+        let mut content = project.into_content();
+
+        content.latest_version = patch.latest_version;
+        content.updated_at = patch.updated_at;
+
+        // Update downloads whenever all linked platforms succeeded, or when a partial fetch exceeds existing count
+        if let (Some(raw_dl), Some(formatted_dl)) = (patch.raw_downloads, patch.downloads) {
+            if !patch.partial_downloads || raw_dl >= existing_approx_downloads {
+                content.downloads = formatted_dl;
+            }
+        }
+
+        if let Some(versions) = patch.minecraft_versions {
+            content.minecraft_versions = versions;
+        }
+        if let Some(display) = patch.display_version {
+            content.display_version = display;
+        }
+        if !is_resource_pack {
+            if let Some(loaders) = patch.mod_loaders {
+                content.mod_loaders = loaders;
+            }
+        }
+        if let Some(license) = patch.license {
+            content.license = license;
+        }
+        content.latest_release = Some(patch.latest_release);
+
+        db.update_project(record_id, content)
+            .await
+            .map_err(|e| format!("Failed to persist synced release in SurrealDB: {e}"))?
+            .ok_or_else(|| "Project vanished during sync update".to_string())
+    }
+
+    pub async fn sync_all_projects(
+        &self,
+        db: &DatabaseManager,
+        preference: SyncSourcePreference,
+    ) -> SyncSummary {
+        let projects = match db.fetch_projects().await {
+            Ok(list) => list,
+            Err(err) => {
+                warn!("Release sync could not load projects from SurrealDB: {err}");
+                return SyncSummary {
+                    synced: 0,
+                    skipped: 0,
+                    failed: 1,
+                };
+            }
+        };
+
+        let mut synced = 0;
+        let mut skipped = 0;
+        let mut failed = 0;
+
+        for project in projects {
+            let has_source = match preference {
+                SyncSourcePreference::CurseForge => extract_curseforge_project(&project.links).is_some(),
+                SyncSourcePreference::Modrinth => extract_modrinth_slug(&project.links).is_some(),
+                SyncSourcePreference::GitHub => extract_github_repo(&project.links).is_some(),
+                SyncSourcePreference::Auto => {
+                    extract_modrinth_slug(&project.links).is_some()
+                        || extract_curseforge_project(&project.links).is_some()
+                        || extract_github_repo(&project.links).is_some()
+                }
+            };
+            if !has_source {
+                skipped += 1;
+                continue;
+            }
+
+            let slug = project.slug.clone();
+            match self
+                .sync_project_with_source(db, project, None, None, preference)
+                .await
+            {
+                Ok(updated) => {
+                    info!(
+                        "Synced '{}' -> {} [{} downloads] ({})",
+                        slug,
+                        updated.latest_version,
+                        updated.downloads,
+                        updated
+                            .latest_release
+                            .as_ref()
+                            .map(|r| r.source.as_str())
+                            .unwrap_or("unknown")
+                    );
+                    synced += 1;
+                }
+                Err(err) => {
+                    warn!("Release sync failed for '{slug}': {err}");
+                    failed += 1;
+                }
+            }
+
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+
+        SyncSummary {
+            synced,
+            skipped,
+            failed,
+        }
+    }
+}
+
+pub fn spawn_background_sync(db: DatabaseManager, syncer: ReleaseSyncer, interval_minutes: u64) {
+    if interval_minutes == 0 {
+        info!("Background release sync is disabled (SYNC_INTERVAL_MINUTES=0)");
+        return;
+    }
+
+    info!("Starting background Modrinth/CurseForge/GitHub release sync every {interval_minutes} minutes");
+
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        let mut interval = tokio::time::interval(Duration::from_secs(interval_minutes * 60));
+        loop {
+            interval.tick().await;
+            let summary = syncer
+                .sync_all_projects(&db, SyncSourcePreference::Auto)
+                .await;
+            info!(
+                "Background release sync finished: synced={}, skipped={}, failed={}",
+                summary.synced, summary.skipped, summary.failed
+            );
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn live_curseforge_sync_when_env_token_provided() {
+        let Ok(token) = std::env::var("TEST_CF_TOKEN") else {
+            return;
+        };
+        if token.trim().is_empty() {
+            return;
+        }
+
+        let syncer = ReleaseSyncer::new();
+
+        let ap_links = vec![
+            ProjectLink {
+                label: "CurseForge".into(),
+                url: "https://www.curseforge.com/minecraft/mc-mods/advanced-peripherals".into(),
+                platform: "curseforge".into(),
+            },
+            ProjectLink {
+                label: "Modrinth".into(),
+                url: "https://modrinth.com/mod/advancedperipherals".into(),
+                platform: "modrinth".into(),
+            },
+        ];
+
+        let ap_cf = syncer
+            .preview_sync(
+                Some("Advanced Peripherals"),
+                &ap_links,
+                Some(&token),
+                SyncSourcePreference::CurseForge,
+            )
+            .await
+            .expect("AP CurseForge sync should succeed");
+        assert!(ap_cf.latest_version.starts_with("1.21.1-0.8.2"));
+        assert_eq!(ap_cf.latest_release.source, "curseforge");
+
+        let ap_auto = syncer
+            .preview_sync(
+                Some("Advanced Peripherals"),
+                &ap_links,
+                Some(&token),
+                SyncSourcePreference::Auto,
+            )
+            .await
+            .expect("AP Auto sync should succeed");
+        assert!(ap_auto.latest_version.starts_with("1.21.1-0.8.2"));
+        assert!(ap_auto.downloads.is_some());
+
+        let inh_links = vec![ProjectLink {
+            label: "CurseForge".into(),
+            url: "https://www.curseforge.com/minecraft/modpacks/intelligence-new-horizon".into(),
+            platform: "curseforge".into(),
+        }];
+
+        let inh_cf = syncer
+            .preview_sync(
+                Some("Intelligence - New Horizon"),
+                &inh_links,
+                Some(&token),
+                SyncSourcePreference::Auto,
+            )
+            .await
+            .expect("INH Auto/CurseForge sync should succeed");
+        assert_eq!(inh_cf.latest_release.source, "curseforge");
+        assert_eq!(inh_cf.latest_version, "1.9.0b");
+    }
+}
