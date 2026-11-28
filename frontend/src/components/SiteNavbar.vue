@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { logout } from '@/scripts/utils';
 import { useUserStore } from '@/stores/user';
 
 const route = useRoute();
@@ -29,6 +30,11 @@ function isItemActive(to: string): boolean {
   if (to === '/team') return isTeamActive.value;
   if (to === '/studio') return isStudioActive.value;
   return route.path === to;
+}
+
+async function handleLogout(): Promise<void> {
+  mobileMenuOpen.value = false;
+  await logout();
 }
 
 watch(
@@ -77,6 +83,16 @@ watch(
         >
           {{ item.name }}
         </router-link>
+        <button
+          v-if="userStore.isLoggedIn"
+          type="button"
+          class="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-surface-700 bg-surface-800/80 px-5 text-base font-semibold text-surface-200 transition-colors hover:border-violet-800 hover:text-surface-50 cursor-pointer"
+          aria-label="Sign out"
+          @click="handleLogout"
+        >
+          <i class="pi pi-sign-out text-sm" />
+          <span>Logout</span>
+        </button>
       </div>
 
       <!-- Mobile Menu Button -->
@@ -128,6 +144,15 @@ watch(
         >
           {{ item.name }}
         </router-link>
+        <button
+          v-if="userStore.isLoggedIn"
+          type="button"
+          class="mt-1 flex h-12 items-center gap-2.5 rounded-full border border-surface-700 px-5 text-lg font-semibold text-surface-200 transition-colors hover:border-violet-800 hover:bg-surface-700/60 hover:text-surface-50 cursor-pointer"
+          @click="handleLogout"
+        >
+          <i class="pi pi-sign-out text-base" />
+          <span>Logout</span>
+        </button>
       </div>
     </transition>
   </nav>

@@ -10,6 +10,7 @@ const route = useRoute();
 const router = useRouter();
 const username = ref('');
 const password = ref('');
+const showPassword = ref(false);
 const invalid = ref(false);
 const isSubmitting = ref(false);
 
@@ -83,15 +84,24 @@ async function login(): Promise<void> {
           />
         </label>
 
-        <label class="block">
+        <label class="relative block">
           <span class="sr-only">Password</span>
           <InputText
             v-model="password"
-            type="password"
+            :type="showPassword ? 'text' : 'password'"
             autocomplete="current-password"
             placeholder="Password"
-            class="!w-full !rounded-full !border-2 !border-surface-700 !bg-surface-900 !px-6 !py-3.5 !text-lg !text-surface-50 placeholder:!text-surface-500 focus:!border-violet-800 !outline-none"
+            class="!w-full !rounded-full !border-2 !border-surface-700 !bg-surface-900 !py-3.5 !pl-6 !pr-14 !text-lg !text-surface-50 placeholder:!text-surface-500 focus:!border-violet-800 !outline-none"
           />
+          <button
+            type="button"
+            class="absolute right-3 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-surface-400 transition-colors hover:bg-surface-800 hover:text-surface-50 focus-visible:outline-2 focus-visible:outline-violet-800 cursor-pointer"
+            :aria-label="showPassword ? 'Hide password' : 'Show password'"
+            :aria-pressed="showPassword"
+            @click="showPassword = !showPassword"
+          >
+            <i :class="showPassword ? 'pi pi-eye-slash' : 'pi pi-eye'" class="text-base" />
+          </button>
         </label>
       </div>
 
