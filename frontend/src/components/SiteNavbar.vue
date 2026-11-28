@@ -86,11 +86,11 @@ watch(
         <button
           v-if="userStore.isLoggedIn"
           type="button"
-          class="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-surface-700 bg-surface-800/80 px-5 text-base font-semibold text-surface-200 transition-colors hover:border-violet-800 hover:text-surface-50 cursor-pointer"
+          class="inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-xl leading-none font-normal text-surface-50 transition-all duration-150 hover:text-surface-200 cursor-pointer"
           aria-label="Sign out"
           @click="handleLogout"
         >
-          <i class="pi pi-sign-out text-sm" />
+          <i class="pi pi-sign-out text-base" />
           <span>Logout</span>
         </button>
       </div>
@@ -147,7 +147,7 @@ watch(
         <button
           v-if="userStore.isLoggedIn"
           type="button"
-          class="mt-1 flex h-12 items-center gap-2.5 rounded-full border border-surface-700 px-5 text-lg font-semibold text-surface-200 transition-colors hover:border-violet-800 hover:bg-surface-700/60 hover:text-surface-50 cursor-pointer"
+          class="flex h-11 items-center gap-2.5 rounded-full px-5 text-lg font-semibold text-surface-50 transition-colors hover:bg-surface-700/60 cursor-pointer"
           @click="handleLogout"
         >
           <i class="pi pi-sign-out text-base" />

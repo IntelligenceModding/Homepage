@@ -5,8 +5,8 @@ export const TEAM_MEMBERS: TeamMember[] = [
     id: 'member-srendi',
     name: 'Srendi',
     handle: '@SirEndii',
-    role: 'Founder & Lead Developer',
-    bio: 'Just a hobby developer living in Germany. Creator of Advanced Peripherals and lead developer behind Intelligence Modding.',
+    role: 'Mod Developer & Pixel Art',
+    bio: 'Just a hobby software engineer living in Germany. Creator of Advanced Peripherals.',
     avatar: '/profile.png',
     avatarFit: 'contain',
     socials: {
@@ -19,7 +19,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     id: 'member-unhappycodings',
     name: 'UnhappyCodings',
     handle: '@UnhappyCodings',
-    role: 'Mod Developer & Creator',
+    role: 'Mod Developer',
     bio: 'Hobby developer from Germany, mostly working on Java Minecraft mods and QOL projects like Thorium Reactors and Intelligence: Quarry.',
     avatar: '/assets/team-unhappycodings.png',
     avatarFit: 'cover',
@@ -34,7 +34,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     id: 'member-doomedartemis',
     name: 'DoomedArtemis',
     handle: '@DoomedArtemis',
-    role: 'Mod Developer',
+    role: 'Mod Developer & Social Media',
     bio: 'Software engineering student and Java Minecraft mod developer from Germany focusing on NeoForge & Fabric mods for building, nature, world generation, movement, and client-side utility.',
     avatar: '/assets/team-doomedartemis.png',
     avatarFit: 'cover',
@@ -47,9 +47,9 @@ export const TEAM_MEMBERS: TeamMember[] = [
 ];
 
 export const TEAM_STORY_PARAGRAPHS: string[] = [
-  'Intelligence Modding started as a small group of friends building custom ComputerCraft peripherals and kitchen-sink modpacks for our private weekend servers. What began as late-night experiments quickly grew into an open-source ecosystem downloaded millions of times by builders, tinkerers, and automation fans worldwide.',
-  'We believe great Minecraft mods should feel cohesive, well-documented, and respectful of both singleplayer creativity and multiplayer server stability. Every line of code we ship is shaped by open GitHub issue trackers, community pull requests, and real playtesting with our players.',
-  'Today we maintain mods, modpacks, and resource packs across Forge, NeoForge, Fabric, and Quilt—combining clean engineering with thoughtful visual polish so your next world feels unforgettable from day one.',
+  'Intelligence Modding, a vibrant Minecraft modding team with German roots, is setting new standards in the gaming world with enthusiasm and creativity. Our team works together in a relaxed atmosphere to create unique mods. Here, we not only develop innovative new Minecraft mods and modpacks, but also foster a positive and open community.',
+  'We started with our best-known project, Advanced Peripherals, and have since built up a large portfolio of Minecraft mods, including Technology with Thorium Reactors and Intelligence Quarry, as well as a wide variety of quality-of-life and decorative mods and resource packs.',
+  'For us, collaborating with our community isn’t just an obligation—it’s a vibrant partnership. We understand that our players aren’t just recipients of mods, but also valuable members who can actively participate in the development process. That’s why we stay in close contact with our community, gather feedback, listen to suggestions, and implement improvements to create a Minecraft experience that meets the wishes and needs of our players.',
 ];
 
 export const PARTNERS: Partner[] = [
@@ -73,13 +73,12 @@ export const PARTNERS: Partner[] = [
     paragraphs: [
       'Are you looking for a new and challenging adventure? Dreaming of machines, power plants, magic or even bees? MyFTB is the largest German modded Minecraft network.',
       "One world is not enough! That's why every player gets their own world with us. Play alone or in a team and get the greatest flexibility and security for maximum gaming fun. With over 20 modpacks, you're guaranteed to find the right one for you!",
-      'Our lobby: lobby.myftb.de (mods required). In the MyFTB launcher you always have the right modpack versions to play on our servers. In addition, our servers are directly saved!',
+      'In the MyFTB launcher you always have the right modpack versions to play on our servers. In addition, our servers are directly saved!',
     ],
     websiteUrl: 'https://myftb.de/',
     websiteLabel: 'Website',
     extraLinks: [
       { label: 'Discord', url: 'https://discord.gg/myftb' },
-      { label: 'Launcher', url: 'https://launcher.myftb.de/' },
     ],
     logoImage: '/assets/partner-myftb.png',
     logoText: 'MYFTB',

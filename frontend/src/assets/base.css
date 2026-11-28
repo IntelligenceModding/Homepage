@@ -13,6 +13,7 @@
 
 html {
   font-size: 16px;
+  color-scheme: dark;
   scroll-behavior: smooth;
   background-color: var(--p-surface-900, #0f172a);
   color: var(--p-surface-50, #f8fafc);
@@ -59,4 +60,28 @@ body {
   filter: brightness(0) saturate(100%) invert(17%) sepia(78%) saturate(4280%) hue-rotate(259deg)
     brightness(80%) contrast(102%);
   transform: translateY(-2px);
+}
+
+/* Slim dark-themed scrollbar for scrollable lists and panels */
+.themed-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(71 85 105 / 0.75) transparent;
+}
+
+.themed-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.themed-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.themed-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgb(71 85 105 / 0.75);
+  border-radius: 9999px;
+}
+
+.themed-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: var(--p-violet-800, #5b21b6);
 }

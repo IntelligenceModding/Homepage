@@ -790,7 +790,7 @@ onMounted(async () => {
           <!-- Projects List -->
           <ul
             v-else-if="activeTab === 'projects'"
-            class="mt-4 max-h-144 space-y-2 overflow-y-auto pr-1"
+            class="themed-scrollbar mt-4 max-h-144 space-y-2 overflow-y-auto pr-2"
           >
             <li v-for="project in filteredProjects" :key="project.id">
               <button
@@ -819,7 +819,7 @@ onMounted(async () => {
           </ul>
 
           <!-- Posts List -->
-          <ul v-else class="mt-4 max-h-144 space-y-2 overflow-y-auto pr-1">
+          <ul v-else class="themed-scrollbar mt-4 max-h-144 space-y-2 overflow-y-auto pr-2">
             <li v-for="post in filteredPosts" :key="post.id">
               <button
                 type="button"
