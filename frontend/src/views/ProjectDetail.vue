@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import SiteNavbar from '@/components/SiteNavbar.vue';
+import SocialIcon from '@/components/SocialIcon.vue';
 import MarkdownContent from '@/components/MarkdownContent.vue';
 import { fetchProjectBySlug, fetchProjects } from '@/services/contentService';
 import { formatDate } from '@/scripts/utils';
@@ -132,25 +133,37 @@ watch(
               Latest Release:
             </p>
             <p class="mt-2 text-base text-surface-200">
-              {{ project.latestVersion }} &middot; {{ formatDate(project.updatedAt) }}
+              {{ project.latestVersion }}
             </p>
           </div>
 
-          <div class="grid grid-cols-2 gap-4 border-t border-surface-700 pt-3">
-            <div>
-              <p class="text-sm text-surface-400">Downloads</p>
-              <p class="mt-1 text-xl font-semibold text-surface-50">{{ project.downloads }}</p>
-            </div>
-            <div>
-              <p class="text-sm text-surface-400">License</p>
-              <p class="mt-1 text-xl font-semibold text-surface-50">{{ project.license }}</p>
-            </div>
+          <!-- Compact Project Details -->
+          <div class="border-t border-surface-700 pt-4">
+            <p class="text-xs font-semibold uppercase tracking-wider text-surface-400">
+              Details
+            </p>
+            <dl class="mt-3 space-y-2 text-sm">
+              <div class="flex items-center justify-between gap-3">
+                <dt class="text-surface-400">License</dt>
+                <dd class="font-medium text-surface-100">{{ project.license }}</dd>
+              </div>
+              <div class="flex items-center justify-between gap-3">
+                <dt class="text-surface-400">Last Updated</dt>
+                <dd class="font-medium text-surface-100">{{ formatDate(project.updatedAt) }}</dd>
+              </div>
+              <div class="flex items-center justify-between gap-3">
+                <dt class="text-surface-400">Created</dt>
+                <dd class="font-medium text-surface-100">
+                  {{ project.createdAt ? formatDate(project.createdAt) : '—' }}
+                </dd>
+              </div>
+            </dl>
           </div>
 
-          <!-- Direct Latest Release Download + External Action Links -->
+          <!-- Direct Latest Release Download + Compact External Redirect Buttons -->
           <div
             v-if="project.latestRelease || project.links.length > 0"
-            class="flex flex-col gap-3 pt-2"
+            class="flex flex-col gap-3 border-t border-surface-700 pt-4"
           >
             <a
               v-if="project.latestRelease"
@@ -158,35 +171,25 @@ watch(
               target="_blank"
               rel="noopener noreferrer"
               :title="`Download ${project.latestRelease.fileName}`"
-              class="inline-flex h-13 w-full items-center justify-center gap-2.5 rounded-full bg-violet-800 px-6 text-xl font-semibold text-white violet-glow transition-all duration-150 hover:bg-violet-900"
+              class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-violet-800 px-5 text-base font-semibold text-white violet-glow transition-all duration-150 hover:bg-violet-900"
             >
-              <i class="pi pi-download text-base" aria-hidden="true" />
+              <i class="pi pi-download text-sm" aria-hidden="true" />
               <span>Download Latest</span>
             </a>
 
-            <a
-              v-for="(link, idx) in project.links"
-              :key="link.label"
-              :href="link.url"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="inline-flex h-13 w-full items-center justify-center gap-2.5 rounded-full px-6 text-xl font-semibold transition-all duration-150"
-              :class="
-                !project.latestRelease && idx === 0
-                  ? 'bg-violet-800 text-white violet-glow hover:bg-violet-900'
-                  : 'border border-surface-700 bg-surface-900 text-surface-50 hover:border-violet-800'
-              "
-            >
-              <img
-                src="/assets/icon-external-arrow.svg"
-                alt=""
-                width="14"
-                height="14"
-                aria-hidden="true"
-                class="shrink-0"
-              />
-              <span>{{ link.label }}</span>
-            </a>
+            <div v-if="project.links.length > 0" class="flex flex-wrap gap-2">
+              <a
+                v-for="link in project.links"
+                :key="link.label"
+                :href="link.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-surface-700 bg-surface-900 px-3.5 text-sm font-medium text-surface-200 transition-colors hover:border-violet-800 hover:text-surface-50"
+              >
+                <SocialIcon :platform="link.platform" class="size-4 shrink-0" />
+                <span>{{ link.label }}</span>
+              </a>
+            </div>
           </div>
         </aside>
 
@@ -202,10 +205,19 @@ watch(
                 height="88"
                 class="size-18 sm:size-22 shrink-0 rounded-2xl object-cover drop-shadow-lg drop-shadow-black/35"
               />
-              <div class="min-w-0">
-                <h1 class="text-2xl sm:text-3xl font-semibold leading-tight text-surface-50">
-                  {{ project.title }}
-                </h1>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <h1 class="text-2xl sm:text-3xl font-semibold leading-tight text-surface-50">
+                    {{ project.title }}
+                  </h1>
+                  <span
+                    class="inline-flex items-center gap-1.5 rounded-full border border-surface-700 bg-surface-900/80 px-3 py-1 text-sm font-semibold text-surface-200"
+                    title="Total downloads"
+                  >
+                    <i class="pi pi-download text-xs text-violet-400" aria-hidden="true" />
+                    <span>{{ project.downloads }}</span>
+                  </span>
+                </div>
                 <p class="mt-1 inline-flex items-center gap-2 text-sm text-surface-400">
                   <img
                     v-if="project.type === 'resource-pack'"

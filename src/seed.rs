@@ -17,6 +17,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             icon: "/assets/project-ap.png".to_string(),
             downloads: "28M+".to_string(),
             latest_version: "v0.7.46r".to_string(),
+            created_at: Some("2020-11-18".to_string()),
             updated_at: "2026-10-04".to_string(),
             license: "Apache-2.0".to_string(),
             links: vec![
@@ -43,6 +44,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             icon: "/projects/novissima.webp".to_string(),
             downloads: "2.6K+".to_string(),
             latest_version: "v1.4.0".to_string(),
+            created_at: Some("2024-03-10".to_string()),
             updated_at: "2024-09-14".to_string(),
             license: "GPL-3.0".to_string(),
             links: vec![
@@ -67,6 +69,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             icon: "/projects/thorium-reactors.png".to_string(),
             downloads: "5.8K+".to_string(),
             latest_version: "v0.1.9".to_string(),
+            created_at: Some("2023-08-12".to_string()),
             updated_at: "2024-07-13".to_string(),
             license: "MIT".to_string(),
             links: vec![
@@ -93,6 +96,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             icon: "/projects/quarry.webp".to_string(),
             downloads: "16.5K+".to_string(),
             latest_version: "v1.5.2".to_string(),
+            created_at: Some("2023-06-01".to_string()),
             updated_at: "2026-08-19".to_string(),
             license: "MIT".to_string(),
             links: vec![
@@ -118,6 +122,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             icon: "/projects/laboratory-blocks.webp".to_string(),
             downloads: "15K+".to_string(),
             latest_version: "v2.3.0".to_string(),
+            created_at: Some("2024-02-15".to_string()),
             updated_at: "2026-11-08".to_string(),
             license: "MIT".to_string(),
             links: vec![
@@ -143,6 +148,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             icon: "/projects/climbing-claws.webp".to_string(),
             downloads: "1.7K+".to_string(),
             latest_version: "v1.2.0".to_string(),
+            created_at: Some("2025-04-12".to_string()),
             updated_at: "2026-10-27".to_string(),
             license: "MIT".to_string(),
             links: vec![
@@ -168,6 +174,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             icon: "/projects/omni-wheel.webp".to_string(),
             downloads: "1.4K+".to_string(),
             latest_version: "v1.3.1".to_string(),
+            created_at: Some("2025-01-20".to_string()),
             updated_at: "2026-11-07".to_string(),
             license: "MIT".to_string(),
             links: vec![
@@ -193,6 +200,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             icon: "/projects/baobab-tree.webp".to_string(),
             downloads: "980+".to_string(),
             latest_version: "v1.1.2".to_string(),
+            created_at: Some("2025-06-18".to_string()),
             updated_at: "2026-11-09".to_string(),
             license: "MIT".to_string(),
             links: vec![
@@ -218,6 +226,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             icon: "/projects/better-carpets.webp".to_string(),
             downloads: "190K+".to_string(),
             latest_version: "v2.4.0".to_string(),
+            created_at: Some("2023-11-05".to_string()),
             updated_at: "2026-10-13".to_string(),
             license: "MIT".to_string(),
             links: vec![
@@ -243,6 +252,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             icon: "/projects/better-moss.webp".to_string(),
             downloads: "560+".to_string(),
             latest_version: "v1.4.0".to_string(),
+            created_at: Some("2024-09-02".to_string()),
             updated_at: "2026-10-20".to_string(),
             license: "MIT".to_string(),
             links: vec![
@@ -268,6 +278,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             icon: "/BH_INH_Logo_2.png".to_string(),
             downloads: "12K+".to_string(),
             latest_version: "v2.4.1".to_string(),
+            created_at: Some("2021-05-14".to_string()),
             updated_at: "2025-10-14".to_string(),
             license: "MIT".to_string(),
             links: vec![

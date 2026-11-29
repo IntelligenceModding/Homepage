@@ -53,6 +53,8 @@ pub struct SyncSummary {
 #[serde(rename_all = "camelCase")]
 pub struct SyncedReleasePreview {
     pub latest_version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
     pub updated_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub downloads: Option<String>,
@@ -71,6 +73,7 @@ impl From<SyncedReleasePatch> for SyncedReleasePreview {
     fn from(patch: SyncedReleasePatch) -> Self {
         Self {
             latest_version: patch.latest_version,
+            created_at: patch.created_at,
             updated_at: patch.updated_at,
             downloads: patch.downloads,
             minecraft_versions: patch.minecraft_versions,
@@ -128,6 +131,12 @@ impl ReleaseSyncer {
         }
 
         let license = mr.license.clone().or_else(|| cf.license.clone());
+        let earliest_created = match (mr.created_at.as_deref(), cf.created_at.as_deref()) {
+            (Some(a), Some(b)) => Some(a.min(b).to_string()),
+            (Some(a), None) => Some(a.to_string()),
+            (None, Some(b)) => Some(b.to_string()),
+            (None, None) => None,
+        };
         let mr_changelog = mr.latest_release.changelog.clone();
 
         let diff_ms = (cf.published_millis - mr.published_millis).abs();
@@ -142,6 +151,7 @@ impl ReleaseSyncer {
         if winner.latest_release.changelog.trim().is_empty() && !mr_changelog.trim().is_empty() {
             winner.latest_release.changelog = mr_changelog;
         }
+        winner.created_at = earliest_created;
         winner.raw_downloads = Some(total_downloads);
         winner.downloads = Some(format_downloads(total_downloads));
         winner.partial_downloads = false;
@@ -355,6 +365,15 @@ impl ReleaseSyncer {
 
         content.latest_version = patch.latest_version;
         content.updated_at = patch.updated_at;
+        if content
+            .created_at
+            .as_deref()
+            .is_none_or(|d| d.trim().is_empty())
+        {
+            if let Some(created) = patch.created_at {
+                content.created_at = Some(created);
+            }
+        }
 
         // Update downloads whenever all linked platforms succeeded, or when a partial fetch exceeds existing count
         if let (Some(raw_dl), Some(formatted_dl)) = (patch.raw_downloads, patch.downloads) {

@@ -185,6 +185,7 @@ export async function deleteProject(slugOrId: string): Promise<void> {
 
 export interface SyncedReleaseResult {
   latestVersion: string;
+  createdAt?: string;
   updatedAt: string;
   downloads?: string;
   minecraftVersions?: string[];
@@ -239,6 +240,7 @@ export async function syncProjectRelease(
     }
     return {
       latestVersion: updated.latestVersion,
+      createdAt: updated.createdAt,
       updatedAt: updated.updatedAt,
       downloads: updated.downloads,
       minecraftVersions: updated.minecraftVersions,

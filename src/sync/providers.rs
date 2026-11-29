@@ -16,6 +16,7 @@ const CURSEFORGE_MINECRAFT_GAME_ID: u32 = 432;
 
 pub(crate) struct SyncedReleasePatch {
     pub latest_version: String,
+    pub created_at: Option<String>,
     pub updated_at: String,
     pub published_millis: i64,
     pub raw_downloads: Option<u64>,
@@ -36,6 +37,8 @@ pub(crate) struct SyncedReleasePatch {
 #[derive(Deserialize)]
 struct ModrinthProject {
     downloads: u64,
+    #[serde(default)]
+    published: Option<String>,
     #[serde(default)]
     game_versions: Vec<String>,
     #[serde(default)]
@@ -111,6 +114,8 @@ struct CurseForgeMod {
     id: u64,
     slug: String,
     #[serde(default)]
+    date_created: Option<String>,
+    #[serde(default)]
     download_count: u64,
     #[serde(default)]
     links: Option<CurseForgeModLinks>,
@@ -167,6 +172,8 @@ struct CurseForgeAuthorProject {
 #[derive(Deserialize)]
 struct CfWidgetProject {
     id: u64,
+    #[serde(default)]
+    created_at: Option<String>,
     #[serde(default)]
     license: String,
     #[serde(default)]
@@ -300,8 +307,15 @@ impl ReleaseSyncer {
             loaders: normalize_loaders(&chosen.loaders),
         };
 
+        let created_at = project_meta
+            .published
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(iso_date_prefix);
+
         Ok(SyncedReleasePatch {
             latest_version: chosen.version_number.clone(),
+            created_at,
             updated_at: published_at,
             published_millis,
             raw_downloads: Some(project_meta.downloads),
@@ -522,8 +536,15 @@ impl ReleaseSyncer {
             loaders: file_loaders,
         };
 
+        let created_at = cf_mod
+            .date_created
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(iso_date_prefix);
+
         Ok(SyncedReleasePatch {
             latest_version: version_number,
+            created_at,
             updated_at: published_at,
             published_millis,
             raw_downloads: Some(cf_mod.download_count),
@@ -692,8 +713,15 @@ impl ReleaseSyncer {
             loaders: file_loaders,
         };
 
+        let created_at = widget
+            .created_at
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(iso_date_prefix);
+
         Ok(SyncedReleasePatch {
             latest_version: version_number,
+            created_at,
             updated_at: published_at,
             published_millis,
             raw_downloads: Some(raw_dl),
@@ -860,6 +888,7 @@ impl ReleaseSyncer {
 
         Ok(SyncedReleasePatch {
             latest_version: release.tag_name,
+            created_at: None,
             updated_at: published_at,
             published_millis,
             raw_downloads: (total_asset_downloads > 0).then_some(total_asset_downloads),

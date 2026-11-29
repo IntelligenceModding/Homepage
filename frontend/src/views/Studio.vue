@@ -91,6 +91,7 @@ const projectForm = reactive({
   icon: '/BH_INH_Logo_2.png',
   downloads: '0',
   latestVersion: 'v1.0.0',
+  createdAt: new Date().toISOString().slice(0, 10),
   updatedAt: new Date().toISOString().slice(0, 10),
   license: 'MIT',
   featured: false,
@@ -170,6 +171,7 @@ function resetProjectForm(): void {
   projectForm.icon = '/BH_INH_Logo_2.png';
   projectForm.downloads = '0';
   projectForm.latestVersion = 'v1.0.0';
+  projectForm.createdAt = new Date().toISOString().slice(0, 10);
   projectForm.updatedAt = new Date().toISOString().slice(0, 10);
   projectForm.license = 'MIT';
   projectForm.featured = false;
@@ -197,6 +199,7 @@ function loadProjectIntoForm(project: Project): void {
   projectForm.icon = project.icon;
   projectForm.downloads = project.downloads;
   projectForm.latestVersion = project.latestVersion;
+  projectForm.createdAt = project.createdAt ?? '';
   projectForm.updatedAt = project.updatedAt;
   projectForm.license = project.license;
   projectForm.featured = Boolean(project.featured);
@@ -389,6 +392,7 @@ async function handleSave(): Promise<void> {
           icon: projectForm.icon.trim() || '/BH_INH_Logo_2.png',
           downloads: projectForm.downloads.trim() || '0',
           latestVersion: projectForm.latestVersion.trim() || 'v1.0.0',
+          createdAt: projectForm.createdAt || undefined,
           updatedAt: projectForm.updatedAt,
           license: projectForm.license.trim() || 'MIT',
           links: cleanLinks,
@@ -536,6 +540,7 @@ async function handleSyncRelease(): Promise<void> {
     );
 
     projectForm.latestVersion = result.latestVersion;
+    if (result.createdAt && !projectForm.createdAt) projectForm.createdAt = result.createdAt;
     projectForm.updatedAt = result.updatedAt;
     if (result.downloads) projectForm.downloads = result.downloads;
     if (result.minecraftVersions && result.minecraftVersions.length > 0) {
@@ -1029,9 +1034,9 @@ onMounted(async () => {
               </label>
             </div>
 
-            <!-- Icon & Downloads / Date -->
+            <!-- Icon & Downloads / Dates -->
             <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-              <div class="flex items-center gap-4 md:col-span-7">
+              <div class="flex items-center gap-4 md:col-span-5">
                 <img
                   :src="projectForm.icon || '/BH_INH_Logo_2.png'"
                   alt="Project icon preview"
@@ -1077,8 +1082,17 @@ onMounted(async () => {
                 />
               </label>
 
+              <label class="block md:col-span-2">
+                <span class="mb-1.5 block text-sm font-semibold text-surface-200">Created</span>
+                <input
+                  v-model="projectForm.createdAt"
+                  type="date"
+                  class="w-full rounded-2xl border border-surface-700 bg-surface-900 px-3 py-2 text-sm text-surface-50 outline-none focus:border-violet-800"
+                />
+              </label>
+
               <label class="block md:col-span-3">
-                <span class="mb-1.5 block text-sm font-semibold text-surface-200">Updated Date</span>
+                <span class="mb-1.5 block text-sm font-semibold text-surface-200">Last Updated</span>
                 <input
                   v-model="projectForm.updatedAt"
                   type="date"

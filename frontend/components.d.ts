@@ -20,6 +20,7 @@ declare module 'vue' {
     RouterView: typeof import('vue-router')['RouterView']
     SiteFooter: typeof import('./src/components/SiteFooter.vue')['default']
     SiteNavbar: typeof import('./src/components/SiteNavbar.vue')['default']
+    SocialIcon: typeof import('./src/components/SocialIcon.vue')['default']
   }
 }
 
@@ -33,4 +34,5 @@ declare global {
   const RouterView: typeof import('vue-router')['RouterView']
   const SiteFooter: typeof import('./src/components/SiteFooter.vue')['default']
   const SiteNavbar: typeof import('./src/components/SiteNavbar.vue')['default']
+  const SocialIcon: typeof import('./src/components/SocialIcon.vue')['default']
 }

@@ -161,6 +161,7 @@ pub struct ProjectContent {
     pub icon: String,
     pub downloads: String,
     pub latest_version: String,
+    pub created_at: Option<String>,
     pub updated_at: String,
     pub license: String,
     pub links: Vec<ProjectLink>,
@@ -185,6 +186,7 @@ pub struct ProjectRecord {
     pub icon: String,
     pub downloads: String,
     pub latest_version: String,
+    pub created_at: Option<String>,
     pub updated_at: String,
     pub license: String,
     pub links: Vec<ProjectLink>,
@@ -211,6 +213,8 @@ pub struct ProjectResponse {
     pub icon: String,
     pub downloads: String,
     pub latest_version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
     pub updated_at: String,
     pub license: String,
     pub links: Vec<ProjectLink>,
@@ -247,6 +251,7 @@ impl From<ProjectRecord> for ProjectResponse {
             icon: r.icon,
             downloads: r.downloads,
             latest_version: r.latest_version,
+            created_at: r.created_at,
             updated_at: r.updated_at,
             license: r.license,
             links: r.links,
@@ -284,6 +289,7 @@ pub struct ProjectInput {
     pub downloads: String,
     #[serde(default = "default_version")]
     pub latest_version: String,
+    pub created_at: Option<String>,
     pub updated_at: Option<String>,
     #[serde(default = "default_license")]
     pub license: String,
@@ -322,7 +328,11 @@ fn default_sort_order() -> i32 {
 }
 
 impl ProjectInput {
-    pub fn into_content(self, existing_curseforge_token: Option<String>) -> ProjectContent {
+    pub fn into_content(
+        self,
+        existing_curseforge_token: Option<String>,
+        existing_created_at: Option<String>,
+    ) -> ProjectContent {
         let slug = self
             .slug
             .filter(|s| !s.trim().is_empty())
@@ -357,6 +367,17 @@ impl ProjectInput {
             }
         };
 
+        let created_at = self
+            .created_at
+            .map(|d| d.trim().to_string())
+            .filter(|d| !d.is_empty())
+            .or_else(|| {
+                existing_created_at
+                    .map(|d| d.trim().to_string())
+                    .filter(|d| !d.is_empty())
+            })
+            .or_else(|| Some(today_iso()));
+
         ProjectContent {
             slug,
             title: self.title.trim().to_string(),
@@ -370,6 +391,7 @@ impl ProjectInput {
             icon: self.icon,
             downloads: self.downloads,
             latest_version: self.latest_version,
+            created_at,
             updated_at: self.updated_at.filter(|d| !d.trim().is_empty()).unwrap_or_else(today_iso),
             license: self.license,
             links: self.links,
@@ -396,6 +418,7 @@ impl ProjectRecord {
             icon: self.icon,
             downloads: self.downloads,
             latest_version: self.latest_version,
+            created_at: self.created_at,
             updated_at: self.updated_at,
             license: self.license,
             links: self.links,

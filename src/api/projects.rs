@@ -151,7 +151,7 @@ async fn project_create(
     body: Json<ProjectInput>,
     database_manager: web::Data<DatabaseManager>,
 ) -> Result<HttpResponse, Error> {
-    let content = body.into_inner().into_content(None);
+    let content = body.into_inner().into_content(None, None);
     if content.title.is_empty() || content.slug.is_empty() {
         return Ok(HttpResponse::BadRequest().body("Project title is required"));
     }
@@ -180,7 +180,7 @@ async fn apply_project_update(
         }
     };
 
-    let content = body.into_content(existing.curseforge_token);
+    let content = body.into_content(existing.curseforge_token, existing.created_at);
     if content.title.is_empty() || content.slug.is_empty() {
         return Ok(HttpResponse::BadRequest().body("Project title is required"));
     }

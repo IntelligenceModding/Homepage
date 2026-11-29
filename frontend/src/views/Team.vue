@@ -1,13 +1,42 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import SiteNavbar from '@/components/SiteNavbar.vue';
+import SocialIcon, { type SocialPlatform } from '@/components/SocialIcon.vue';
 import { PARTNERS, TEAM_MEMBERS, TEAM_STORY_PARAGRAPHS } from '@/data/teamData';
+import type { TeamMember } from '@/types/models';
 
 defineOptions({ name: 'TeamPartnersPage' });
 
 const teamMembers = TEAM_MEMBERS;
 const partners = PARTNERS;
 const copiedCode = ref<string | null>(null);
+
+interface SocialEntry {
+  platform: SocialPlatform;
+  label: string;
+  url: string;
+}
+
+function getMemberSocials(member: TeamMember): SocialEntry[] {
+  const entries: SocialEntry[] = [];
+  if (member.socials.x) entries.push({ platform: 'x', label: 'X', url: member.socials.x });
+  if (member.socials.github) {
+    entries.push({ platform: 'github', label: 'GitHub', url: member.socials.github });
+  }
+  if (member.socials.instagram) {
+    entries.push({ platform: 'instagram', label: 'Instagram', url: member.socials.instagram });
+  }
+  if (member.socials.youtube) {
+    entries.push({ platform: 'youtube', label: 'YouTube', url: member.socials.youtube });
+  }
+  if (member.socials.modrinth) {
+    entries.push({ platform: 'modrinth', label: 'Modrinth', url: member.socials.modrinth });
+  }
+  if (member.socials.curseforge) {
+    entries.push({ platform: 'curseforge', label: 'CurseForge', url: member.socials.curseforge });
+  }
+  return entries;
+}
 
 interface TextSegment {
   text: string;
@@ -105,83 +134,19 @@ async function copyInlineCode(code: string): Promise<void> {
             {{ member.bio }}
           </p>
 
-          <!-- Social Links with Violet-800 Hover -->
-          <div class="mt-auto flex flex-wrap items-center justify-center gap-5 pt-7">
+          <!-- Uniform SVG Social Links -->
+          <div class="mt-auto flex flex-wrap items-center justify-center gap-3 pt-7">
             <a
-              v-if="member.socials.x"
-              :href="member.socials.x"
+              v-for="social in getMemberSocials(member)"
+              :key="social.platform"
+              :href="social.url"
               target="_blank"
               rel="noopener noreferrer"
-              :aria-label="`${member.name} on X`"
-              class="group inline-flex size-9 items-center justify-center"
+              :title="social.label"
+              :aria-label="`${member.name} on ${social.label}`"
+              class="inline-flex size-10 items-center justify-center rounded-full bg-surface-900/60 text-surface-100 transition-all duration-150 hover:-translate-y-0.5 hover:bg-violet-800 hover:text-white"
             >
-              <img
-                src="/assets/social-x.png"
-                alt=""
-                width="36"
-                height="36"
-                class="social-icon-hover size-9 object-contain"
-              />
-            </a>
-            <a
-              v-if="member.socials.github"
-              :href="member.socials.github"
-              target="_blank"
-              rel="noopener noreferrer"
-              :aria-label="`${member.name} on GitHub`"
-              class="group inline-flex size-9 items-center justify-center"
-            >
-              <img
-                src="/assets/social-github.png"
-                alt=""
-                width="36"
-                height="36"
-                class="social-icon-hover size-9 object-contain"
-              />
-            </a>
-            <a
-              v-if="member.socials.instagram"
-              :href="member.socials.instagram"
-              target="_blank"
-              rel="noopener noreferrer"
-              :aria-label="`${member.name} on Instagram`"
-              class="group inline-flex size-9 items-center justify-center"
-            >
-              <img
-                src="/assets/social-instagram.png"
-                alt=""
-                width="36"
-                height="36"
-                class="social-icon-hover size-9 object-contain"
-              />
-            </a>
-            <a
-              v-if="member.socials.youtube"
-              :href="member.socials.youtube"
-              target="_blank"
-              rel="noopener noreferrer"
-              :aria-label="`${member.name} on YouTube`"
-              class="inline-flex size-9 items-center justify-center text-surface-50 transition-all hover:-translate-y-0.5 hover:text-violet-800"
-            >
-              <i class="pi pi-youtube text-3xl" aria-hidden="true" />
-            </a>
-            <a
-              v-if="member.socials.modrinth"
-              :href="member.socials.modrinth"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="rounded-md bg-surface-700 px-3 py-1 text-xs font-medium text-surface-200 transition-colors hover:bg-violet-800 hover:text-surface-50"
-            >
-              Modrinth
-            </a>
-            <a
-              v-if="member.socials.curseforge"
-              :href="member.socials.curseforge"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="rounded-md bg-surface-700 px-3 py-1 text-xs font-medium text-surface-200 transition-colors hover:bg-violet-800 hover:text-surface-50"
-            >
-              CurseForge
+              <SocialIcon :platform="social.platform" class="size-5" />
             </a>
           </div>
         </article>

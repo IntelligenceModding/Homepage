@@ -38,6 +38,7 @@ export interface Project {
   icon: string;
   downloads: string;
   latestVersion: string;
+  createdAt?: string;
   updatedAt: string;
   license: string;
   links: ProjectLink[];
@@ -61,6 +62,7 @@ export interface ProjectInput {
   icon: string;
   downloads: string;
   latestVersion: string;
+  createdAt?: string;
   updatedAt?: string;
   license: string;
   links: ProjectLink[];
