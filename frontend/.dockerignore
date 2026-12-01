@@ -4,4 +4,10 @@ dist
 tsconfig.tsbuildinfo
 .git
 .idea
+.vscode
+.env
+.env.*
+Dockerfile
+.dockerignore
 *.log
+*.md

@@ -1,30 +1,33 @@
-FROM rust:1.100-slim-bookworm AS builder
+FROM rust:1.100-slim-trixie AS builder
 WORKDIR /app
 
 # Cache dependency compilation separately from application source
 COPY Cargo.toml Cargo.lock ./
-RUN mkdir -p src && echo "fn main() {}" > src/main.rs \
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/app/target \
+    mkdir -p src && echo "fn main() {}" > src/main.rs \
     && cargo build --release --locked \
     && rm -rf src
 
-# Build the actual release binary
+# Build the actual release binary and prepare runtime directories
 COPY src ./src
-RUN touch src/main.rs && cargo build --release --locked
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/app/target \
+    touch src/main.rs \
+    && cargo build --release --locked \
+    && install -Dm755 /app/target/release/intelligence-homepage /out/intelligence-homepage \
+    && install -dm755 -o 10001 -g 10001 /out/app/storage
 
-FROM debian:bookworm-slim AS runtime
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
-    && groupadd --system --gid 10001 app \
-    && useradd --system --uid 10001 --gid app --home /app --shell /sbin/nologin app
+FROM gcr.io/distroless/cc-debian13 AS runtime
 
 WORKDIR /app
 
-COPY --from=builder /app/target/release/intelligence-homepage /usr/local/bin/intelligence-homepage
-RUN mkdir -p /app/storage && chown -R app:app /app
+COPY --from=builder --chown=10001:10001 /out/app /app
+COPY --from=builder /out/intelligence-homepage /usr/local/bin/intelligence-homepage
 
-USER app
+USER 10001:10001
 
 ENV BIND_ADDR=0.0.0.0:6969 \
     FILE_PATH=/app/storage \
