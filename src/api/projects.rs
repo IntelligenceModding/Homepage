@@ -16,6 +16,8 @@ struct ProjectFilterQuery {
     project_type: Option<String>,
     version: Option<String>,
     loader: Option<String>,
+    author: Option<String>,
+    sort: Option<String>,
     q: Option<String>,
 }
 
@@ -125,7 +127,7 @@ async fn projects_get(
 
     let needle = query.q.as_deref().map(str::to_lowercase);
 
-    let filtered: Vec<ProjectResponse> = projects
+    let mut filtered: Vec<ProjectResponse> = projects
         .into_iter()
         .map(|p| ProjectResponse::from_record(p, &users))
         .filter(|p| {
@@ -149,6 +151,17 @@ async fn projects_get(
                     return false;
                 }
             }
+            if let Some(ref author_filter) = query.author {
+                let needle_author = author_filter.trim();
+                if !needle_author.is_empty() {
+                    let matches_author = p.author.as_ref().is_some_and(|a| {
+                        a.id == needle_author || a.name.eq_ignore_ascii_case(needle_author)
+                    });
+                    if !matches_author {
+                        return false;
+                    }
+                }
+            }
             if let Some(ref q) = needle {
                 if !q.is_empty() {
                     let matches_author = p
@@ -167,6 +180,44 @@ async fn projects_get(
             true
         })
         .collect();
+
+    match query.sort.as_deref().map(str::trim) {
+        Some("author" | "author_asc") => {
+            filtered.sort_by(|a, b| match (&a.author, &b.author) {
+                (Some(la), Some(lb)) => la
+                    .name
+                    .to_lowercase()
+                    .cmp(&lb.name.to_lowercase())
+                    .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase())),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
+            });
+        }
+        Some("author_desc") => {
+            filtered.sort_by(|a, b| match (&a.author, &b.author) {
+                (Some(la), Some(lb)) => lb
+                    .name
+                    .to_lowercase()
+                    .cmp(&la.name.to_lowercase())
+                    .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase())),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
+            });
+        }
+        Some("updated") => {
+            filtered.sort_by(|a, b| {
+                b.updated_at
+                    .cmp(&a.updated_at)
+                    .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+            });
+        }
+        Some("title") => {
+            filtered.sort_by_key(|a| a.title.to_lowercase());
+        }
+        _ => {}
+    }
 
     Ok(HttpResponse::Ok().json(filtered))
 }

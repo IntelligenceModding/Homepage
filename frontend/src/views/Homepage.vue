@@ -6,7 +6,7 @@ import FilterPill from '@/components/FilterPill.vue';
 import ProjectCard from '@/components/ProjectCard.vue';
 import { PROJECT_FILTER_GROUPS, PROJECT_TYPE_OPTIONS } from '@/data/catalogConstants';
 import { fetchProjects } from '@/services/contentService';
-import type { FilterGroup, Project, ProjectType } from '@/types/models';
+import type { AuthorUser, FilterGroup, Project, ProjectType } from '@/types/models';
 
 defineOptions({ name: 'HomePage' });
 
@@ -16,7 +16,7 @@ const isLoading = ref(true);
 const selectedFilters = reactive<Record<'minecraftVersions' | 'modLoaders' | 'authors', string[]>>({
   minecraftVersions: [],
   modLoaders: [],
-  authors: []
+  authors: [],
 });
 
 const selectedTypes = ref<ProjectType[]>([]);
@@ -42,15 +42,30 @@ function toggleType(type: ProjectType): void {
   }
 }
 
-const availableAuthors = computed(() => {
-  const names = new Set<string>();
+const availableAuthors = computed<AuthorUser[]>(() => {
+  const byName = new Map<string, AuthorUser>();
   for (const project of projects.value) {
-    if (project.author?.name) {
-      names.add(project.author.name);
+    if (project.author?.name && !byName.has(project.author.name)) {
+      byName.set(project.author.name, project.author);
     }
   }
-  return Array.from(names).sort((a, b) => a.localeCompare(b));
+  return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
 });
+
+const authorAvatarByName = computed(() => {
+  const map = new Map<string, string>();
+  for (const author of availableAuthors.value) {
+    map.set(author.name, author.avatar);
+  }
+  return map;
+});
+
+function handleAvatarError(event: Event): void {
+  const img = event.target as HTMLImageElement | null;
+  if (img && !img.src.endsWith('/profile.png')) {
+    img.src = '/profile.png';
+  }
+}
 
 const filterGroups = computed<FilterGroup[]>(() => {
   if (availableAuthors.value.length === 0) {
@@ -61,7 +76,7 @@ const filterGroups = computed<FilterGroup[]>(() => {
     {
       key: 'authors',
       label: 'Author',
-      options: availableAuthors.value,
+      options: availableAuthors.value.map((a) => a.name),
     },
   ];
 });
@@ -70,17 +85,21 @@ const hasActiveSidebarFilters = computed(
   () =>
     selectedFilters.minecraftVersions.length > 0 ||
     selectedFilters.modLoaders.length > 0 ||
-    selectedFilters.authors.length > 0,
+    selectedFilters.authors.length > 0.
 );
 
 const hasAnyActiveFilter = computed(
   () => hasActiveSidebarFilters.value || selectedTypes.value.length > 0,
 );
 
-function resetAllFilters(): void {
+function resetSidebarFilters(): void {
   selectedFilters.minecraftVersions = [];
   selectedFilters.modLoaders = [];
   selectedFilters.authors = [];
+}
+
+function resetAllFilters(): void {
+  resetSidebarFilters();
   selectedTypes.value = [];
 }
 
@@ -162,11 +181,7 @@ const filteredProjects = computed(() => {
               v-if="hasActiveSidebarFilters"
               type="button"
               class="text-sm font-semibold text-surface-200 transition-colors hover:text-surface-50 cursor-pointer"
-              @click="
-                selectedFilters.minecraftVersions = [];
-                selectedFilters.modLoaders = [];
-                selectedFilters.authors = [];
-              "
+              @click="resetSidebarFilters"
             >
               Reset
             </button>
@@ -208,7 +223,16 @@ const filteredProjects = computed(() => {
                     />
                   </template>
                 </Checkbox>
-                <span class="pt-0.5 leading-none">{{ option }}</span>
+                <img
+                  v-if="group.key === 'authors' && authorAvatarByName.get(option)"
+                  :src="authorAvatarByName.get(option)"
+                  :alt="option"
+                  width="18"
+                  height="18"
+                  class="size-4.5 shrink-0 rounded-full bg-surface-700 object-cover"
+                  @error="handleAvatarError"
+                />
+                <span class="truncate pt-0.5 leading-none">{{ option }}</span>
               </label>
             </div>
           </div>

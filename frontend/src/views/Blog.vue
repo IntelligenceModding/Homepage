@@ -26,6 +26,13 @@ const featuredPost = computed<BlogPost | undefined>(() => {
   return posts.value.find((post) => post.featured) ?? posts.value[0];
 });
 
+function handleAvatarError(event: Event): void {
+  const img = event.target as HTMLImageElement | null;
+  if (img && !img.src.endsWith('/profile.png')) {
+    img.src = '/profile.png';
+  }
+}
+
 function selectAllCategories(): void {
   selectedCategories.value = [];
 }
@@ -100,9 +107,21 @@ const filteredPosts = computed(() => {
             <h1 class="text-2xl font-semibold leading-snug text-surface-50">
               {{ featuredPost.title }}
             </h1>
-            <p class="mt-2 text-sm text-surface-400">
-              {{ formatDate(featuredPost.publishedAt) }} &middot; {{ featuredPost.author.name }}
-            </p>
+            <div class="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-surface-400">
+              <span>{{ formatDate(featuredPost.publishedAt) }}</span>
+              <span aria-hidden="true">&middot;</span>
+              <span class="inline-flex items-center gap-1.5 text-surface-200">
+                <img
+                  :src="featuredPost.author.avatar"
+                  :alt="featuredPost.author.name"
+                  width="20"
+                  height="20"
+                  class="size-5 shrink-0 rounded-full bg-surface-700 object-cover"
+                  @error="handleAvatarError"
+                />
+                <span>{{ featuredPost.author.name }}</span>
+              </span>
+            </div>
             <p class="mt-5 line-clamp-5 text-lg sm:text-xl font-normal leading-snug text-surface-200">
               {{ featuredPost.excerpt }}
             </p>
@@ -216,10 +235,23 @@ const filteredPosts = computed(() => {
               <h2 class="text-2xl font-semibold leading-snug text-surface-50 transition-colors group-hover:text-white">
                 {{ post.title }}
               </h2>
-              <p class="mt-2 text-sm text-surface-400">
-                {{ formatDate(post.publishedAt) }} &middot; {{ post.author.name }} &middot;
-                {{ post.readTimeMinutes }} min read
-              </p>
+              <div class="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-surface-400">
+                <span>{{ formatDate(post.publishedAt) }}</span>
+                <span aria-hidden="true">&middot;</span>
+                <span class="inline-flex items-center gap-1.5 text-surface-200">
+                  <img
+                    :src="post.author.avatar"
+                    :alt="post.author.name"
+                    width="20"
+                    height="20"
+                    class="size-5 shrink-0 rounded-full bg-surface-700 object-cover"
+                    @error="handleAvatarError"
+                  />
+                  <span>{{ post.author.name }}</span>
+                </span>
+                <span aria-hidden="true">&middot;</span>
+                <span>{{ post.readTimeMinutes }} min read</span>
+              </div>
               <p
                 class="mt-5 line-clamp-5 text-lg sm:text-xl lg:text-2xl font-normal leading-snug text-surface-200"
               >

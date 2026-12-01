@@ -10,6 +10,8 @@ use crate::storage::database_manager::DatabaseManager;
 #[derive(Deserialize)]
 struct PostFilterQuery {
     category: Option<String>,
+    author: Option<String>,
+    sort: Option<String>,
     q: Option<String>,
 }
 
@@ -75,7 +77,7 @@ async fn posts_get(
 
     let needle = query.q.as_deref().map(str::to_lowercase);
 
-    let filtered: Vec<BlogPostResponse> = posts
+    let mut filtered: Vec<BlogPostResponse> = posts
         .into_iter()
         .map(|post| BlogPostResponse::from_record(post, &users))
         .filter(|post| {
@@ -87,6 +89,16 @@ async fn posts_get(
                         .any(|c| c.eq_ignore_ascii_case(category))
                 {
                     return false;
+                }
+            }
+            if let Some(ref author_filter) = query.author {
+                let needle_author = author_filter.trim();
+                if !needle_author.is_empty() {
+                    let matches_author = post.author.id == needle_author
+                        || post.author.name.eq_ignore_ascii_case(needle_author);
+                    if !matches_author {
+                        return false;
+                    }
                 }
             }
             if let Some(ref q) = needle {
@@ -106,6 +118,34 @@ async fn posts_get(
             true
         })
         .collect();
+
+    match query.sort.as_deref().map(str::trim) {
+        Some("author" | "author_asc") => {
+            filtered.sort_by(|a, b| {
+                a.author
+                    .name
+                    .to_lowercase()
+                    .cmp(&b.author.name.to_lowercase())
+                    .then_with(|| b.published_at.cmp(&a.published_at))
+            });
+        }
+        Some("author_desc") => {
+            filtered.sort_by(|a, b| {
+                b.author
+                    .name
+                    .to_lowercase()
+                    .cmp(&a.author.name.to_lowercase())
+                    .then_with(|| b.published_at.cmp(&a.published_at))
+            });
+        }
+        Some("oldest") => {
+            filtered.sort_by(|a, b| a.published_at.cmp(&b.published_at));
+        }
+        Some("title") => {
+            filtered.sort_by_key(|a| a.title.to_lowercase());
+        }
+        _ => {}
+    }
 
     Ok(HttpResponse::Ok().json(filtered))
 }

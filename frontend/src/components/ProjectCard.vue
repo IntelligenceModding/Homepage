@@ -4,6 +4,13 @@ import type { Project } from '@/types/models';
 defineProps<{
   project: Project;
 }>();
+
+function handleAvatarError(event: Event): void {
+  const img = event.target as HTMLImageElement | null;
+  if (img && !img.src.endsWith('/profile.png')) {
+    img.src = '/profile.png';
+  }
+}
 </script>
 
 <template>
@@ -55,6 +62,17 @@ defineProps<{
             Modloader: {{ project.modLoaders.join(', ') }}
           </span>
         </template>
+        <span v-if="project.author" class="inline-flex items-center gap-2 text-surface-300">
+          <img
+            :src="project.author.avatar"
+            :alt="project.author.name"
+            width="18"
+            height="18"
+            class="size-4.5 shrink-0 rounded-full bg-surface-700 object-cover"
+            @error="handleAvatarError"
+          />
+          <span>{{ project.author.name }}</span>
+        </span>
       </div>
     </div>
 
