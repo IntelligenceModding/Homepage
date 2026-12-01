@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import {computed, onMounted, ref, watch} from 'vue';
+import {useRoute} from 'vue-router';
 import SiteNavbar from '@/components/SiteNavbar.vue';
 import SocialIcon from '@/components/SocialIcon.vue';
 import MarkdownContent from '@/components/MarkdownContent.vue';
-import { fetchProjectBySlug, fetchProjects } from '@/services/contentService';
-import { formatDate } from '@/scripts/utils';
-import { useUserStore } from '@/stores/user';
-import type { Project } from '@/types/models';
+import {fetchProjectBySlug, fetchProjects} from '@/services/contentService';
+import {formatDate} from '@/scripts/utils';
+import {useUserStore} from '@/stores/user';
+import type {Project} from '@/types/models';
 
 const route = useRoute();
 const userStore = useUserStore();
@@ -60,8 +60,8 @@ watch(
         aria-hidden="true"
         class="absolute inset-0 size-full object-cover object-center"
       />
-      <div class="absolute inset-0 bg-surface-800/60" aria-hidden="true" />
-      <SiteNavbar />
+      <div class="absolute inset-0 bg-surface-800/60" aria-hidden="true"/>
+      <SiteNavbar/>
     </header>
 
     <!-- Main Detail Section -->
@@ -71,7 +71,7 @@ watch(
           to="/"
           class="inline-flex items-center gap-2 text-base font-semibold text-surface-400 transition-colors hover:text-surface-50"
         >
-          <i class="pi pi-arrow-left text-xs" />
+          <i class="pi pi-arrow-left text-xs"/>
           <span>Back to all projects</span>
         </router-link>
 
@@ -80,7 +80,7 @@ watch(
           :to="`/studio/projects/${project.slug}`"
           class="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-surface-700 bg-surface-800 px-5 text-sm font-semibold text-surface-50 transition-colors hover:border-violet-800 hover:bg-violet-800"
         >
-          <i class="pi pi-pencil text-xs" aria-hidden="true" />
+          <i class="pi pi-pencil text-xs" aria-hidden="true"/>
           <span>Edit Project</span>
         </router-link>
       </div>
@@ -90,8 +90,8 @@ watch(
         v-if="isLoading"
         class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14"
       >
-        <div class="h-112 animate-pulse rounded-4xl bg-surface-800/70 lg:col-span-4 xl:col-span-3" />
-        <div class="h-144 animate-pulse rounded-4xl bg-surface-800/70 lg:col-span-8 xl:col-span-9" />
+        <div class="h-112 animate-pulse rounded-4xl bg-surface-800/70 lg:col-span-4 xl:col-span-3"/>
+        <div class="h-144 animate-pulse rounded-4xl bg-surface-800/70 lg:col-span-8 xl:col-span-9"/>
       </div>
 
       <!-- Project Content -->
@@ -160,23 +160,11 @@ watch(
             </dl>
           </div>
 
-          <!-- Direct Latest Release Download + Compact External Redirect Buttons -->
+          <!-- Compact External Redirect Buttons -->
           <div
-            v-if="project.latestRelease || project.links.length > 0"
+            v-if="project.links.length > 0"
             class="flex flex-col gap-3 border-t border-surface-700 pt-4"
           >
-            <a
-              v-if="project.latestRelease"
-              :href="project.latestRelease.downloadUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              :title="`Download ${project.latestRelease.fileName}`"
-              class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-violet-800 px-5 text-base font-semibold text-white violet-glow transition-all duration-150 hover:bg-violet-900"
-            >
-              <i class="pi pi-download text-sm" aria-hidden="true" />
-              <span>Download Latest</span>
-            </a>
-
             <div v-if="project.links.length > 0" class="flex flex-wrap gap-2">
               <a
                 v-for="link in project.links"
@@ -186,7 +174,7 @@ watch(
                 rel="noopener noreferrer"
                 class="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-surface-700 bg-surface-900 px-3.5 text-sm font-medium text-surface-200 transition-colors hover:border-violet-800 hover:text-surface-50"
               >
-                <SocialIcon :platform="link.platform" class="size-4 shrink-0" />
+                <SocialIcon :platform="link.platform" class="size-4 shrink-0"/>
                 <span>{{ link.label }}</span>
               </a>
             </div>
@@ -206,17 +194,31 @@ watch(
                 class="size-18 sm:size-22 shrink-0 rounded-2xl object-cover drop-shadow-lg drop-shadow-black/35"
               />
               <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                  <h1 class="text-2xl sm:text-3xl font-semibold leading-tight text-surface-50">
-                    {{ project.title }}
-                  </h1>
-                  <span
-                    class="inline-flex items-center gap-1.5 rounded-full border border-surface-700 bg-surface-900/80 px-3 py-1 text-sm font-semibold text-surface-200"
-                    title="Total downloads"
-                  >
-                    <i class="pi pi-download text-xs text-violet-400" aria-hidden="true" />
+                <div class="flex justify-between">
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <h1 class="text-2xl sm:text-3xl font-semibold leading-tight text-surface-50">
+                      {{ project.title }}
+                    </h1>
+                    <span
+                      class="inline-flex items-center gap-1.5 rounded-full border border-surface-700 bg-surface-900/80 px-3 py-1 text-sm font-semibold text-surface-200"
+                      title="Total downloads"
+                    >
+                    <i class="pi pi-download text-xs text-violet-400" aria-hidden="true"/>
                     <span>{{ project.downloads }}</span>
                   </span>
+                  </div>
+                  <div>
+                    <a
+                      v-if="project.latestRelease"
+                      :href="project.latestRelease.downloadUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      :title="`Download ${project.latestRelease.fileName}`"
+                      class="inline-flex size-12 shrink-0 justify-center items-center rounded-full bg-violet-800 transition-all duration-150 violet-glow hover:bg-violet-900"
+                    >
+                      <i class="pi pi-download text-lg!" aria-hidden="true" />
+                    </a>
+                  </div>
                 </div>
                 <p class="mt-1 inline-flex items-center gap-2 text-sm text-surface-400">
                   <img
@@ -270,7 +272,8 @@ watch(
                     height="40"
                     class="size-10 shrink-0 rounded-xl object-cover"
                   />
-                  <span class="truncate text-sm font-semibold text-surface-50 group-hover:text-surface-200">
+                  <span
+                    class="truncate text-sm font-semibold text-surface-50 group-hover:text-surface-200">
                     {{ related.title }}
                   </span>
                 </router-link>
