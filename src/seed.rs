@@ -1,4 +1,4 @@
-use crate::definitions::{BlogAuthor, BlogPostContent, ProjectContent, ProjectLink};
+use crate::definitions::{BlogPostContent, ProjectContent, ProjectLink};
 
 // Seeding is AI generated for testing purposes
 
@@ -28,6 +28,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             ],
             curseforge_token: None,
             latest_release: None,
+            author_id: None,
             featured: true,
             sort_order: 1,
         },
@@ -53,6 +54,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             ],
             curseforge_token: None,
             latest_release: None,
+            author_id: None,
             featured: true,
             sort_order: 2,
         },
@@ -80,6 +82,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             ],
             curseforge_token: None,
             latest_release: None,
+            author_id: None,
             featured: false,
             sort_order: 3,
         },
@@ -106,6 +109,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             ],
             curseforge_token: None,
             latest_release: None,
+            author_id: None,
             featured: false,
             sort_order: 4,
         },
@@ -132,6 +136,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             ],
             curseforge_token: None,
             latest_release: None,
+            author_id: None,
             featured: false,
             sort_order: 5,
         },
@@ -158,6 +163,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             ],
             curseforge_token: None,
             latest_release: None,
+            author_id: None,
             featured: false,
             sort_order: 6,
         },
@@ -184,6 +190,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             ],
             curseforge_token: None,
             latest_release: None,
+            author_id: None,
             featured: false,
             sort_order: 7,
         },
@@ -210,6 +217,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             ],
             curseforge_token: None,
             latest_release: None,
+            author_id: None,
             featured: false,
             sort_order: 8,
         },
@@ -236,6 +244,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             ],
             curseforge_token: None,
             latest_release: None,
+            author_id: None,
             featured: false,
             sort_order: 9,
         },
@@ -262,6 +271,7 @@ pub fn default_projects() -> Vec<ProjectContent> {
             ],
             curseforge_token: None,
             latest_release: None,
+            author_id: None,
             featured: false,
             sort_order: 10,
         },
@@ -287,19 +297,14 @@ pub fn default_projects() -> Vec<ProjectContent> {
             ],
             curseforge_token: None,
             latest_release: None,
+            author_id: None,
             featured: false,
             sort_order: 11,
         },
     ]
 }
 
-pub fn default_blog_posts() -> Vec<BlogPostContent> {
-    let srendi = BlogAuthor {
-        name: "Srendi".into(),
-        role: "Founder & Lead Developer".into(),
-        avatar: "/profile.png".into(),
-    };
-
+pub fn default_blog_posts(default_author_id: Option<String>) -> Vec<BlogPostContent> {
     vec![
         BlogPostContent {
             slug: "advanced-peripherals-neoforge-1-21-milestone".to_string(),
@@ -308,14 +313,13 @@ pub fn default_blog_posts() -> Vec<BlogPostContent> {
             body_markdown: "Porting a mod with as many cross-mod integrations as Advanced Peripherals to Minecraft 1.21.1 and NeoForge was never going to be a quick find-and-replace job. Between Data Components replacing NBT tags, NeoForge capability registration changes, and updated APIs in Applied Energistics 2 and CC: Tweaked, we saw an opportunity to clean up years of technical debt at the same time.\n\nOur primary goal was twofold: keep server tick times measurably lower in large multiplayer factories, and preserve backwards compatibility for the thousands of community Lua scripts powering ME storage dashboards, automated ore refiners, and MineColonies logistics centers.\n\n![Evening lighting pass in our staging world while testing NeoForge 1.21.1 builds.](/backgrounds/bg-island-sunset.jpg)\n\n## Benchmarking ME & RS Bridge Throughput\n\nIn earlier releases, querying large storage networks every tick from multiple computers could cause noticeable GC spikes because item snapshots were rebuilt eagerly on the server thread. Our redesigned bridge caches immutable inventory views per tick and lazily serializes Lua tables only for fields actually accessed by your script.\n\nAcross a 60-player test server running 140 active ME Bridges simultaneously, average peripheral tick time dropped by **64%** and allocation pressure fell by nearly half.\n\n![Midnight ambience testing with our updated world-gen and shader presets.](/backgrounds/bg-moon-flowers.jpg)\n\n## What Comes Next for 0.8\n\nNow that our 1.21.1 foundation is stable, we are turning our attention to brand-new peripherals voted on by the community—starting with an upgraded AR Goggles renderer, richer Create 6 logistics integration, and first-class LuaLS annotation exports directly from in-game documentation.".to_string(),
             cover_image: "/backgrounds/bg-shrine-overlook.jpg".to_string(),
             thumbnail_image: "/backgrounds/bg-shrine-overlook.jpg".to_string(),
-            author: srendi.clone(),
+            author_id: default_author_id.clone(),
             published_at: "2026-11-18".to_string(),
             read_time_minutes: 7,
             categories: vec!["Releases".into(), "Coding".into()],
             likes: 142,
             views: 4820,
             featured: true,
-            content: vec![],
         },
         BlogPostContent {
             slug: "designing-deep-dark-progression-and-sculk-redstone".to_string(),
@@ -324,14 +328,13 @@ pub fn default_blog_posts() -> Vec<BlogPostContent> {
             body_markdown: "Memorable landmarks are what turn an ordinary survival seed into a world players talk about weeks later. When sketching exploration structures for our upcoming modpacks, we start with silhouette readability across both bright daylight and starry twilight skies.\n\nBefore touching code, we build greybox test islands directly in creative worlds and tune candle placement, foliage density, and horizon framing so structures feel naturally weathered into the terrain rather than pasted on top.\n\n![Nighttime silhouette study balancing warm candle glow against deep ocean reflections.](/backgrounds/bg-island-night.jpg)\n\nOur favorite prototypes pair quiet overland ruins with subtle progression clues: discovering an ancient coastal shrine unlocks recipes and quest chapters organically without flooding the screen with tutorial popups.\n\n![Verifying block palettes and natural foliage transitions in full daylight.](/backgrounds/bg-island-day.jpg)\n\nExpect playable concept builds in our next experimental modpack snapshot—let us know which biomes you want to see expanded next!".to_string(),
             cover_image: "/backgrounds/bg-shrine-statue.jpg".to_string(),
             thumbnail_image: "/backgrounds/bg-shrine-statue.jpg".to_string(),
-            author: srendi.clone(),
+            author_id: default_author_id.clone(),
             published_at: "2026-11-04".to_string(),
             read_time_minutes: 5,
             categories: vec!["Concepts".into(), "Design".into()],
             likes: 98,
             views: 3190,
             featured: false,
-            content: vec![],
         },
         BlogPostContent {
             slug: "why-we-chose-rust-actix-and-surrealdb-for-our-homepage".to_string(),
@@ -340,14 +343,13 @@ pub fn default_blog_posts() -> Vec<BlogPostContent> {
             body_markdown: "Running community websites, documentation servers, and CI build caches on a modest VPS means every megabyte of RAM counts. When planning the new Intelligence Modding homepage, we wanted a stack that stays snappy under release-day traffic spikes while remaining genuinely fun to hack on.\n\nOn the frontend, Vue 3 with TypeScript, Tailwind CSS v4, and PrimeVue gives us rapid component iteration and strict type checking. On the backend, Rust with Actix Web compiles down to a tiny static binary with predictable latency, paired with **SurrealDB 4** for flexible document-and-graph storage.\n\n![Pairing our dark slate palette with crisp static asset caching.](/backgrounds/bg-moon-pagoda.jpg)\n\nTo decouple image storage from local disk layouts, we introduced a clean `StorageTrait` abstraction so development runs seamlessly on the local filesystem while production swaps in S3-compatible object storage with immutable cache headers.".to_string(),
             cover_image: "/background.webp".to_string(),
             thumbnail_image: "/background.webp".to_string(),
-            author: srendi,
+            author_id: default_author_id,
             published_at: "2026-10-21".to_string(),
             read_time_minutes: 6,
             categories: vec!["Coding".into()],
             likes: 117,
             views: 3840,
             featured: false,
-            content: vec![],
         },
     ]
 }

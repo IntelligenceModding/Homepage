@@ -6,16 +6,17 @@ import FilterPill from '@/components/FilterPill.vue';
 import ProjectCard from '@/components/ProjectCard.vue';
 import { PROJECT_FILTER_GROUPS, PROJECT_TYPE_OPTIONS } from '@/data/catalogConstants';
 import { fetchProjects } from '@/services/contentService';
-import type { Project, ProjectType } from '@/types/models';
+import type { FilterGroup, Project, ProjectType } from '@/types/models';
 
 defineOptions({ name: 'HomePage' });
 
 const projects = ref<Project[]>([]);
 const isLoading = ref(true);
 
-const selectedFilters = reactive<Record<'minecraftVersions' | 'modLoaders', string[]>>({
+const selectedFilters = reactive<Record<'minecraftVersions' | 'modLoaders' | 'authors', string[]>>({
   minecraftVersions: [],
   modLoaders: [],
+  authors: []
 });
 
 const selectedTypes = ref<ProjectType[]>([]);
@@ -41,9 +42,35 @@ function toggleType(type: ProjectType): void {
   }
 }
 
+const availableAuthors = computed(() => {
+  const names = new Set<string>();
+  for (const project of projects.value) {
+    if (project.author?.name) {
+      names.add(project.author.name);
+    }
+  }
+  return Array.from(names).sort((a, b) => a.localeCompare(b));
+});
+
+const filterGroups = computed<FilterGroup[]>(() => {
+  if (availableAuthors.value.length === 0) {
+    return PROJECT_FILTER_GROUPS;
+  }
+  return [
+    ...PROJECT_FILTER_GROUPS,
+    {
+      key: 'authors',
+      label: 'Author',
+      options: availableAuthors.value,
+    },
+  ];
+});
+
 const hasActiveSidebarFilters = computed(
   () =>
-    selectedFilters.minecraftVersions.length > 0 || selectedFilters.modLoaders.length > 0,
+    selectedFilters.minecraftVersions.length > 0 ||
+    selectedFilters.modLoaders.length > 0 ||
+    selectedFilters.authors.length > 0,
 );
 
 const hasAnyActiveFilter = computed(
@@ -53,6 +80,7 @@ const hasAnyActiveFilter = computed(
 function resetAllFilters(): void {
   selectedFilters.minecraftVersions = [];
   selectedFilters.modLoaders = [];
+  selectedFilters.authors = [];
   selectedTypes.value = [];
 }
 
@@ -75,6 +103,12 @@ const filteredProjects = computed(() => {
         project.modLoaders.includes(loader as Project['modLoaders'][number]),
       );
       if (!matchesLoader) return false;
+    }
+
+    if (selectedFilters.authors.length > 0) {
+      if (!project.author || !selectedFilters.authors.includes(project.author.name)) {
+        return false;
+      }
     }
 
     return true;
@@ -131,6 +165,7 @@ const filteredProjects = computed(() => {
               @click="
                 selectedFilters.minecraftVersions = [];
                 selectedFilters.modLoaders = [];
+                selectedFilters.authors = [];
               "
             >
               Reset
@@ -138,7 +173,7 @@ const filteredProjects = computed(() => {
           </div>
 
           <div
-            v-for="group in PROJECT_FILTER_GROUPS"
+            v-for="group in filterGroups"
             :key="group.key"
             class="mt-6"
           >

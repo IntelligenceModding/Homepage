@@ -4,7 +4,7 @@ use log::error;
 use serde::{Deserialize, Serialize};
 
 use crate::auth::AdminUser;
-use crate::definitions::{BlogPostInput, BlogPostResponse};
+use crate::definitions::{record_id_key_to_string, BlogPostInput, BlogPostResponse};
 use crate::storage::database_manager::DatabaseManager;
 
 #[derive(Deserialize)]
@@ -39,6 +39,26 @@ pub fn blog_service() -> Scope {
         .service(post_delete)
 }
 
+async fn resolve_blog_author_id(
+    requested: Option<&str>,
+    fallback_id: Option<String>,
+    database_manager: &DatabaseManager,
+) -> Result<Option<String>, Box<HttpResponse>> {
+    match requested.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(key) => match database_manager.fetch_user(key.to_string()).await {
+            Ok(Some(found)) => Ok(Some(record_id_key_to_string(&found.id.key))),
+            Ok(None) => Err(Box::new(
+                HttpResponse::BadRequest().body("Selected author user does not exist"),
+            )),
+            Err(err) => {
+                error!("Failed to validate blog author user: {err}");
+                Err(Box::new(HttpResponse::InternalServerError().finish()))
+            }
+        },
+        None => Ok(fallback_id),
+    }
+}
+
 #[get("")]
 async fn posts_get(
     query: Query<PostFilterQuery>,
@@ -51,11 +71,13 @@ async fn posts_get(
             return Ok(HttpResponse::InternalServerError().finish());
         }
     };
+    let users = database_manager.fetch_users().await.unwrap_or_default();
 
     let needle = query.q.as_deref().map(str::to_lowercase);
 
     let filtered: Vec<BlogPostResponse> = posts
         .into_iter()
+        .map(|post| BlogPostResponse::from_record(post, &users))
         .filter(|post| {
             if let Some(ref category) = query.category {
                 if !category.is_empty()
@@ -83,7 +105,6 @@ async fn posts_get(
             }
             true
         })
-        .map(BlogPostResponse::from)
         .collect();
 
     Ok(HttpResponse::Ok().json(filtered))
@@ -111,7 +132,8 @@ async fn post_get(
             {
                 post.views += 1;
             }
-            Ok(HttpResponse::Ok().json(BlogPostResponse::from(post)))
+            let users = database_manager.fetch_users().await.unwrap_or_default();
+            Ok(HttpResponse::Ok().json(BlogPostResponse::from_record(post, &users)))
         }
         None => Ok(HttpResponse::NotFound().finish()),
     }
@@ -147,13 +169,29 @@ async fn post_create(
     body: Json<BlogPostInput>,
     database_manager: web::Data<DatabaseManager>,
 ) -> Result<HttpResponse, Error> {
-    let content = body.into_inner().into_content(&admin, 0, 0);
+    let payload = body.into_inner();
+    let fallback_id = Some(record_id_key_to_string(&admin.id.key));
+    let resolved_author_id = match resolve_blog_author_id(
+        payload.author_id.as_deref(),
+        fallback_id,
+        &database_manager,
+    )
+    .await
+    {
+        Ok(id) => id,
+        Err(resp) => return Ok(*resp),
+    };
+
+    let content = payload.into_content(resolved_author_id, 0, 0);
     if content.title.is_empty() || content.slug.is_empty() {
         return Ok(HttpResponse::BadRequest().body("Post title is required"));
     }
 
     match database_manager.create_post(content).await {
-        Ok(Some(created)) => Ok(HttpResponse::Created().json(BlogPostResponse::from(created))),
+        Ok(Some(created)) => {
+            let users = database_manager.fetch_users().await.unwrap_or_default();
+            Ok(HttpResponse::Created().json(BlogPostResponse::from_record(created, &users)))
+        }
         Ok(None) => Ok(HttpResponse::InternalServerError().finish()),
         Err(err) => {
             error!("Could not create blog post: {err}");
@@ -177,13 +215,31 @@ async fn apply_post_update(
         }
     };
 
-    let content = body.into_content(&admin, existing.likes, existing.views);
+    let fallback_id = existing
+        .author_id
+        .filter(|id| !id.trim().is_empty())
+        .or_else(|| Some(record_id_key_to_string(&admin.id.key)));
+    let resolved_author_id = match resolve_blog_author_id(
+        body.author_id.as_deref(),
+        fallback_id,
+        &database_manager,
+    )
+    .await
+    {
+        Ok(id) => id,
+        Err(resp) => return Ok(*resp),
+    };
+
+    let content = body.into_content(resolved_author_id, existing.likes, existing.views);
     if content.title.is_empty() || content.slug.is_empty() {
         return Ok(HttpResponse::BadRequest().body("Post title is required"));
     }
 
     match database_manager.update_post(existing.id, content).await {
-        Ok(Some(updated)) => Ok(HttpResponse::Ok().json(BlogPostResponse::from(updated))),
+        Ok(Some(updated)) => {
+            let users = database_manager.fetch_users().await.unwrap_or_default();
+            Ok(HttpResponse::Ok().json(BlogPostResponse::from_record(updated, &users)))
+        }
         Ok(None) => Ok(HttpResponse::NotFound().finish()),
         Err(err) => {
             error!("Could not update blog post: {err}");

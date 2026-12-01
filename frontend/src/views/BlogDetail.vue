@@ -45,6 +45,13 @@ function handleToggleLike(): void {
   liked.value = togglePostLike(post.value.id, post.value.slug);
 }
 
+function handleAvatarError(event: Event): void {
+  const img = event.target as HTMLImageElement | null;
+  if (img && !img.src.endsWith('/profile.png')) {
+    img.src = '/profile.png';
+  }
+}
+
 onMounted(() => {
   loadPost(String(route.params.slug ?? ''));
 });
@@ -121,6 +128,7 @@ watch(
                 width="32"
                 height="32"
                 class="size-8 rounded-full bg-surface-800 object-cover"
+                @error="handleAvatarError"
               />
               <span class="font-semibold">{{ post.author.name }}</span>
             </div>
@@ -156,95 +164,9 @@ watch(
         </div>
       </div>
 
-      <!-- Markdown Article Body (preferred) or Legacy Editorial Blocks -->
-      <div
-        v-if="post.bodyMarkdown && (!post.content || post.content.length === 0)"
-        class="mx-auto mt-12 w-full max-w-6xl px-6"
-      >
+      <!-- Markdown Article Body -->
+      <div class="mx-auto mt-12 w-full max-w-6xl px-6">
         <MarkdownContent :source="post.bodyMarkdown" variant="article" />
-      </div>
-
-      <div v-else class="mt-12 space-y-8">
-        <template v-for="(block, idx) in post.content" :key="idx">
-          <!-- Paragraph -->
-          <p
-            v-if="block.type === 'paragraph'"
-            class="mx-auto w-full max-w-6xl px-6 text-lg sm:text-xl lg:text-2xl font-normal leading-relaxed text-surface-50/95"
-          >
-            {{ block.text }}
-          </p>
-
-          <!-- Subheading -->
-          <h2
-            v-else-if="block.type === 'heading'"
-            class="mx-auto w-full max-w-6xl px-6 pt-6 text-2xl sm:text-3xl font-semibold leading-tight text-surface-50"
-          >
-            {{ block.text }}
-          </h2>
-
-          <!-- Quote -->
-          <blockquote
-            v-else-if="block.type === 'quote'"
-            class="mx-auto w-full max-w-6xl px-6"
-          >
-            <div class="rounded-3xl border-l-4 border-violet-800 bg-surface-800 p-6 sm:p-8">
-              <p class="text-xl italic leading-relaxed text-surface-50">
-                "{{ block.text }}"
-              </p>
-              <footer v-if="block.author" class="mt-3 text-sm font-semibold text-surface-400">
-                — {{ block.author }}
-              </footer>
-            </div>
-          </blockquote>
-
-          <!-- Right-Bleed Image -->
-          <figure
-            v-else-if="block.type === 'image' && block.align === 'right-bleed'"
-            class="my-12 lg:my-16 px-6 lg:px-0 lg:ml-[max(1.5rem,calc((100%-69rem)/2))]"
-          >
-            <img
-              :src="block.src"
-              :alt="block.alt"
-              class="h-64 sm:h-104 lg:h-156 w-full rounded-3xl lg:rounded-r-none lg:rounded-l-2xl object-cover"
-            />
-            <figcaption
-              v-if="block.caption"
-              class="mt-3 text-sm text-surface-400 lg:pr-6"
-            >
-              {{ block.caption }}
-            </figcaption>
-          </figure>
-
-          <!-- Left-Bleed Image -->
-          <figure
-            v-else-if="block.type === 'image' && block.align === 'left-bleed'"
-            class="my-12 lg:my-16 px-6 lg:px-0 lg:mr-[max(1.5rem,calc((100%-69rem)/2))]"
-          >
-            <img
-              :src="block.src"
-              :alt="block.alt"
-              class="h-64 sm:h-104 lg:h-164 w-full rounded-3xl lg:rounded-l-none lg:rounded-r-2xl object-cover"
-            />
-            <figcaption
-              v-if="block.caption"
-              class="mt-3 text-sm text-surface-400 lg:pl-[max(1.5rem,calc((100%-69rem)/2))]"
-            >
-              {{ block.caption }}
-            </figcaption>
-          </figure>
-
-          <!-- Standard Inline Image -->
-          <figure v-else-if="block.type === 'image'" class="mx-auto my-12 w-full max-w-6xl px-6">
-            <img
-              :src="block.src"
-              :alt="block.alt"
-              class="h-64 sm:h-110 w-full rounded-4xl object-cover"
-            />
-            <figcaption v-if="block.caption" class="mt-3 text-sm text-surface-400">
-              {{ block.caption }}
-            </figcaption>
-          </figure>
-        </template>
       </div>
 
       <!-- More Articles -->

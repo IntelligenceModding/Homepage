@@ -7,7 +7,8 @@ use surrealdb::types::RecordId;
 use surrealdb::Surreal;
 
 use crate::definitions::{
-    hash_password, BlogPostContent, BlogPostRecord, ProjectContent, ProjectRecord, User, UserData,
+    hash_password, record_id_key_to_string, resolve_user_by_key, BlogPostContent, BlogPostRecord,
+    ProjectContent, ProjectRecord, User, UserData, DEFAULT_AVATAR,
 };
 use crate::seed;
 
@@ -134,6 +135,8 @@ impl DatabaseManager {
             REMOVE TABLE IF EXISTS team_member;
             REMOVE TABLE IF EXISTS partner;
             UPDATE project UNSET features;
+            UPDATE user UNSET firstname, lastname;
+            UPDATE post UNSET author, content;
         "#;
 
         self.database.query(schema_sql).await?.check()?;
@@ -161,8 +164,7 @@ impl DatabaseManager {
             name: Some(username.clone()),
             email: Some(email),
             password: Some(hashed),
-            firstname: None,
-            lastname: None,
+            avatar: Some(DEFAULT_AVATAR.to_string()),
         };
 
         self.add_user(admin)
@@ -183,7 +185,12 @@ impl DatabaseManager {
 
         if self.fetch_posts().await?.is_empty() {
             info!("Seeding default blog posts into SurrealDB...");
-            for post in seed::default_blog_posts() {
+            let users = self.fetch_users().await.unwrap_or_default();
+            let default_author_id = resolve_user_by_key(&users, "Srendi")
+                .or_else(|| users.iter().find(|u| u.admin))
+                .or_else(|| users.first())
+                .map(|u| record_id_key_to_string(&u.id.key));
+            for post in seed::default_blog_posts(default_author_id) {
                 let _ = self.create_post(post).await?;
             }
         }
@@ -237,8 +244,7 @@ impl DatabaseManager {
                 admin: Some(user.admin),
                 email: Some(user.email.clone()),
                 password: Some(user.password.clone()),
-                firstname: user.firstname.clone(),
-                lastname: user.lastname.clone(),
+                avatar: user.avatar.clone(),
             })
             .await
     }
@@ -281,6 +287,29 @@ impl DatabaseManager {
         project: ProjectContent,
     ) -> surrealdb::Result<Option<ProjectRecord>> {
         self.database.update(id).content(project).await
+    }
+
+    pub async fn update_project_author(
+        &self,
+        id: RecordId,
+        author_id: Option<String>,
+    ) -> surrealdb::Result<Option<ProjectRecord>> {
+        let updated: Vec<ProjectRecord> = match author_id {
+            Some(aid) => self
+                .database
+                .query("UPDATE $id SET author_id = $author_id RETURN AFTER")
+                .bind(("id", id))
+                .bind(("author_id", aid))
+                .await?
+                .take(0)?,
+            None => self
+                .database
+                .query("UPDATE $id UNSET author_id RETURN AFTER")
+                .bind(("id", id))
+                .await?
+                .take(0)?,
+        };
+        Ok(updated.into_iter().next())
     }
 
     pub async fn delete_project(

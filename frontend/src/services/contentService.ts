@@ -2,7 +2,7 @@ import { requestBackend } from '@/scripts/data';
 import { useUserStore } from '@/stores/user';
 import { stripMarkupForWordCount } from '@/utils/markdown';
 import type {
-  BlogContentBlock,
+  AuthorUser,
   BlogPost,
   BlogPostInput,
   LatestRelease,
@@ -40,30 +40,8 @@ export function projectToMarkdown(project: Project): string {
   return project.longDescription.join('\n\n');
 }
 
-export function blogBlocksToMarkdown(blocks: BlogContentBlock[]): string {
-  return blocks
-    .map((block) => {
-      if (block.type === 'heading') return `## ${block.text}`;
-      if (block.type === 'paragraph') return block.text;
-      if (block.type === 'quote') {
-        const suffix = block.author ? `\n> — ${block.author}` : '';
-        return `> ${block.text}${suffix}`;
-      }
-      if (block.type === 'image') {
-        const caption = block.caption ? `\n*${block.caption}*` : '';
-        return `![${block.alt}](${block.src})${caption}`;
-      }
-      return '';
-    })
-    .filter(Boolean)
-    .join('\n\n');
-}
-
 export function blogPostToMarkdown(post: BlogPost): string {
-  if (post.bodyMarkdown && post.bodyMarkdown.trim().length > 0) {
-    return post.bodyMarkdown;
-  }
-  return blogBlocksToMarkdown(post.content ?? []);
+  return post.bodyMarkdown ?? '';
 }
 
 function getAuthToken(): string {
@@ -163,6 +141,38 @@ export async function saveProject(
   if (!response.ok) {
     const errText = await response.text().catch(() => '');
     throw new Error(errText || `Failed to save project (HTTP ${response.status})`);
+  }
+  return (await response.json()) as Project;
+}
+
+export async function fetchAuthorUsers(): Promise<AuthorUser[]> {
+  const token = getAuthToken();
+  if (!token) return [];
+  try {
+    const response = await requestBackend('GET', 'users/authors', null, token);
+    if (response.ok && isJsonResponse(response)) {
+      return (await response.json()) as AuthorUser[];
+    }
+  } catch {
+    // Backend unavailable
+  }
+  return [];
+}
+
+export async function updateProjectAuthor(
+  slugOrId: string,
+  authorId: string,
+): Promise<Project> {
+  const token = getAuthToken();
+  const response = await requestBackend(
+    'PATCH',
+    `projects/${encodeURIComponent(slugOrId)}/author`,
+    { authorId: authorId.trim() },
+    token,
+  );
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(errText || `Failed to update project author (HTTP ${response.status})`);
   }
   return (await response.json()) as Project;
 }

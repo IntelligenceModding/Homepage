@@ -4,7 +4,9 @@ use log::error;
 use serde::Deserialize;
 
 use crate::auth::AdminUser;
-use crate::definitions::{ProjectInput, ProjectLink, ProjectResponse};
+use crate::definitions::{
+    record_id_key_to_string, ProjectInput, ProjectLink, ProjectResponse, User,
+};
 use crate::storage::database_manager::DatabaseManager;
 use crate::sync::{ReleaseSyncer, SyncSourcePreference};
 
@@ -39,17 +41,50 @@ struct PreviewSyncRequest {
     source: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateProjectAuthorRequest {
+    author_id: Option<String>,
+}
+
 pub fn projects_service() -> Scope {
     web::scope("/api/v1/projects")
         .service(projects_get)
         .service(projects_preview_sync)
         .service(projects_sync_all)
         .service(project_sync_one)
+        .service(project_update_author)
         .service(project_get)
         .service(project_create)
         .service(project_update_put)
         .service(project_update_patch)
         .service(project_delete)
+}
+
+async fn resolve_optional_project_author_id(
+    requested: Option<&str>,
+    when_omitted: Option<String>,
+    database_manager: &DatabaseManager,
+) -> Result<Option<String>, Box<HttpResponse>> {
+    match requested {
+        None => Ok(when_omitted),
+        Some(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return Ok(None);
+            }
+            match database_manager.fetch_user(trimmed.to_string()).await {
+                Ok(Some(found)) => Ok(Some(record_id_key_to_string(&found.id.key))),
+                Ok(None) => Err(Box::new(
+                    HttpResponse::BadRequest().body("Selected author user does not exist"),
+                )),
+                Err(err) => {
+                    error!("Failed to validate project author user: {err}");
+                    Err(Box::new(HttpResponse::InternalServerError().finish()))
+                }
+            }
+        }
+    }
 }
 
 #[post("/preview-sync")]
@@ -86,11 +121,13 @@ async fn projects_get(
             return Ok(HttpResponse::InternalServerError().finish());
         }
     };
+    let users = database_manager.fetch_users().await.unwrap_or_default();
 
     let needle = query.q.as_deref().map(str::to_lowercase);
 
     let filtered: Vec<ProjectResponse> = projects
         .into_iter()
+        .map(|p| ProjectResponse::from_record(p, &users))
         .filter(|p| {
             if let Some(ref ptype) = query.project_type {
                 if !ptype.is_empty() && p.project_type != *ptype {
@@ -114,9 +151,14 @@ async fn projects_get(
             }
             if let Some(ref q) = needle {
                 if !q.is_empty() {
+                    let matches_author = p
+                        .author
+                        .as_ref()
+                        .is_some_and(|a| a.name.to_lowercase().contains(q));
                     let matches = p.title.to_lowercase().contains(q)
                         || p.short_description.to_lowercase().contains(q)
-                        || p.slug.to_lowercase().contains(q);
+                        || p.slug.to_lowercase().contains(q)
+                        || matches_author;
                     if !matches {
                         return false;
                     }
@@ -124,7 +166,6 @@ async fn projects_get(
             }
             true
         })
-        .map(ProjectResponse::from)
         .collect();
 
     Ok(HttpResponse::Ok().json(filtered))
@@ -136,7 +177,10 @@ async fn project_get(
     database_manager: web::Data<DatabaseManager>,
 ) -> Result<HttpResponse, Error> {
     match database_manager.fetch_project(path.into_inner()).await {
-        Ok(Some(project)) => Ok(HttpResponse::Ok().json(ProjectResponse::from(project))),
+        Ok(Some(project)) => {
+            let users = database_manager.fetch_users().await.unwrap_or_default();
+            Ok(HttpResponse::Ok().json(ProjectResponse::from_record(project, &users)))
+        }
         Ok(None) => Ok(HttpResponse::NotFound().finish()),
         Err(err) => {
             error!("Failed to fetch project: {err}");
@@ -147,17 +191,33 @@ async fn project_get(
 
 #[post("")]
 async fn project_create(
-    _admin: AdminUser,
+    AdminUser(user): AdminUser,
     body: Json<ProjectInput>,
     database_manager: web::Data<DatabaseManager>,
 ) -> Result<HttpResponse, Error> {
-    let content = body.into_inner().into_content(None, None);
+    let payload = body.into_inner();
+    let default_author = Some(record_id_key_to_string(&user.id.key));
+    let resolved_author_id = match resolve_optional_project_author_id(
+        payload.author_id.as_deref(),
+        default_author,
+        &database_manager,
+    )
+    .await
+    {
+        Ok(id) => id,
+        Err(resp) => return Ok(*resp),
+    };
+
+    let content = payload.into_content(None, None, resolved_author_id);
     if content.title.is_empty() || content.slug.is_empty() {
         return Ok(HttpResponse::BadRequest().body("Project title is required"));
     }
 
     match database_manager.create_project(content).await {
-        Ok(Some(created)) => Ok(HttpResponse::Created().json(ProjectResponse::from(created))),
+        Ok(Some(created)) => {
+            let users = database_manager.fetch_users().await.unwrap_or_default();
+            Ok(HttpResponse::Created().json(ProjectResponse::from_record(created, &users)))
+        }
         Ok(None) => Ok(HttpResponse::InternalServerError().finish()),
         Err(err) => {
             error!("Could not create project: {err}");
@@ -180,13 +240,31 @@ async fn apply_project_update(
         }
     };
 
-    let content = body.into_content(existing.curseforge_token, existing.created_at);
+    let resolved_author_id = match resolve_optional_project_author_id(
+        body.author_id.as_deref(),
+        existing.author_id,
+        &database_manager,
+    )
+    .await
+    {
+        Ok(id) => id,
+        Err(resp) => return Ok(*resp),
+    };
+
+    let content = body.into_content(
+        existing.curseforge_token,
+        existing.created_at,
+        resolved_author_id,
+    );
     if content.title.is_empty() || content.slug.is_empty() {
         return Ok(HttpResponse::BadRequest().body("Project title is required"));
     }
 
     match database_manager.update_project(existing.id, content).await {
-        Ok(Some(updated)) => Ok(HttpResponse::Ok().json(ProjectResponse::from(updated))),
+        Ok(Some(updated)) => {
+            let users = database_manager.fetch_users().await.unwrap_or_default();
+            Ok(HttpResponse::Ok().json(ProjectResponse::from_record(updated, &users)))
+        }
         Ok(None) => Ok(HttpResponse::NotFound().finish()),
         Err(err) => {
             error!("Could not update project: {err}");
@@ -213,6 +291,48 @@ async fn project_update_patch(
     database_manager: web::Data<DatabaseManager>,
 ) -> Result<HttpResponse, Error> {
     apply_project_update(path.into_inner(), body.into_inner(), database_manager).await
+}
+
+/// Allows any authenticated user to set, change, or clear a project's optional author.
+#[patch("/{slugOrId}/author")]
+async fn project_update_author(
+    _user: User,
+    path: Path<String>,
+    body: Json<UpdateProjectAuthorRequest>,
+    database_manager: web::Data<DatabaseManager>,
+) -> Result<HttpResponse, Error> {
+    let existing = match database_manager.fetch_project(path.into_inner()).await {
+        Ok(Some(p)) => p,
+        Ok(None) => return Ok(HttpResponse::NotFound().finish()),
+        Err(err) => {
+            error!("Failed to fetch project for author update: {err}");
+            return Ok(HttpResponse::InternalServerError().finish());
+        }
+    };
+
+    let req = body.into_inner();
+    let requested_str = req.author_id.as_deref().unwrap_or("");
+    let resolved_author_id =
+        match resolve_optional_project_author_id(Some(requested_str), None, &database_manager).await
+        {
+            Ok(id) => id,
+            Err(resp) => return Ok(*resp),
+        };
+
+    match database_manager
+        .update_project_author(existing.id, resolved_author_id)
+        .await
+    {
+        Ok(Some(updated)) => {
+            let users = database_manager.fetch_users().await.unwrap_or_default();
+            Ok(HttpResponse::Ok().json(ProjectResponse::from_record(updated, &users)))
+        }
+        Ok(None) => Ok(HttpResponse::NotFound().finish()),
+        Err(err) => {
+            error!("Could not update project author: {err}");
+            Ok(HttpResponse::InternalServerError().finish())
+        }
+    }
 }
 
 #[post("/sync")]
@@ -259,7 +379,10 @@ async fn project_sync_one(
         )
         .await
     {
-        Ok(updated) => Ok(HttpResponse::Ok().json(ProjectResponse::from(updated))),
+        Ok(updated) => {
+            let users = database_manager.fetch_users().await.unwrap_or_default();
+            Ok(HttpResponse::Ok().json(ProjectResponse::from_record(updated, &users)))
+        }
         Err(err) => Ok(HttpResponse::BadGateway().body(err)),
     }
 }

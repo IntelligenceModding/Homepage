@@ -24,6 +24,12 @@ export interface LatestRelease {
   loaders: string[];
 }
 
+export interface AuthorUser {
+  id: string;
+  name: string;
+  avatar: string;
+}
+
 export interface Project {
   id: string;
   slug: string;
@@ -45,6 +51,8 @@ export interface Project {
   hasCurseforgeToken?: boolean;
   curseforgeTokenHint?: string;
   latestRelease?: LatestRelease;
+  authorId?: string;
+  author?: AuthorUser;
   featured?: boolean;
   sortOrder?: number;
 }
@@ -68,36 +76,9 @@ export interface ProjectInput {
   links: ProjectLink[];
   curseforgeToken?: string;
   latestRelease?: LatestRelease;
+  authorId?: string;
   featured?: boolean;
   sortOrder?: number;
-}
-
-export type BlogContentBlock =
-  | {
-      type: 'paragraph';
-      text: string;
-    }
-  | {
-      type: 'heading';
-      text: string;
-    }
-  | {
-      type: 'image';
-      src: string;
-      alt: string;
-      caption?: string;
-      align: 'right-bleed' | 'left-bleed' | 'inline';
-    }
-  | {
-      type: 'quote';
-      text: string;
-      author?: string;
-    };
-
-export interface BlogAuthor {
-  name: string;
-  role: string;
-  avatar: string;
 }
 
 export interface BlogPost {
@@ -105,17 +86,17 @@ export interface BlogPost {
   slug: string;
   title: string;
   excerpt: string;
-  bodyMarkdown?: string;
+  bodyMarkdown: string;
   coverImage: string;
   thumbnailImage: string;
-  author: BlogAuthor;
+  authorId?: string;
+  author: AuthorUser;
   publishedAt: string;
   readTimeMinutes: number;
   categories: BlogCategory[];
   likes: number;
   views: number;
   featured?: boolean;
-  content: BlogContentBlock[];
 }
 
 export interface BlogPostInput {
@@ -125,7 +106,7 @@ export interface BlogPostInput {
   bodyMarkdown: string;
   coverImage: string;
   thumbnailImage?: string;
-  author: BlogAuthor;
+  authorId?: string;
   publishedAt?: string;
   readTimeMinutes?: number;
   categories: BlogCategory[];
@@ -169,7 +150,7 @@ export interface Partner {
 }
 
 export interface FilterGroup {
-  key: 'minecraftVersions' | 'modLoaders';
+  key: 'minecraftVersions' | 'modLoaders' | 'authors';
   label: string;
   options: string[];
 }

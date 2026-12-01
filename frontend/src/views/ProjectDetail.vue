@@ -36,6 +36,13 @@ async function loadProject(slug: string): Promise<void> {
   }
 }
 
+function handleAvatarError(event: Event): void {
+  const img = event.target as HTMLImageElement | null;
+  if (img && !img.src.endsWith('/profile.png')) {
+    img.src = '/profile.png';
+  }
+}
+
 onMounted(() => {
   loadProject(String(route.params.slug ?? ''));
 });
@@ -143,6 +150,20 @@ watch(
               Details
             </p>
             <dl class="mt-3 space-y-2 text-sm">
+              <div v-if="project.author" class="flex items-center justify-between gap-3">
+                <dt class="text-surface-400">Author</dt>
+                <dd class="flex items-center gap-2 font-medium text-surface-100">
+                  <img
+                    :src="project.author.avatar"
+                    :alt="project.author.name"
+                    width="20"
+                    height="20"
+                    class="size-5 shrink-0 rounded-full bg-surface-700 object-cover"
+                    @error="handleAvatarError"
+                  />
+                  <span>{{ project.author.name }}</span>
+                </dd>
+              </div>
               <div class="flex items-center justify-between gap-3">
                 <dt class="text-surface-400">License</dt>
                 <dd class="font-medium text-surface-100">{{ project.license }}</dd>

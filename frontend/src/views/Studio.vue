@@ -13,6 +13,7 @@ import {
   blogPostToMarkdown,
   deleteBlogPost,
   deleteProject,
+  fetchAuthorUsers,
   fetchBlogPosts,
   fetchProjects,
   projectToMarkdown,
@@ -21,10 +22,12 @@ import {
   slugify,
   syncAllProjects,
   syncProjectRelease,
+  updateProjectAuthor,
   uploadMediaFile,
 } from '@/services/contentService';
 import { useUserStore } from '@/stores/user';
 import type {
+  AuthorUser,
   BlogCategory,
   BlogPost,
   LatestRelease,
@@ -45,6 +48,7 @@ const userStore = useUserStore();
 const activeTab = ref<'projects' | 'posts'>('projects');
 const isLoading = ref(true);
 const isSaving = ref(false);
+const isSavingAuthor = ref(false);
 const isSyncingRelease = ref(false);
 const isSyncingAll = ref(false);
 const showProjectTokenInput = ref(false);
@@ -55,6 +59,7 @@ const listSearch = ref('');
 
 const projects = ref<Project[]>([]);
 const posts = ref<BlogPost[]>([]);
+const authors = ref<AuthorUser[]>([]);
 
 const editingProjectSlug = ref<string | null>(null);
 const editingPostSlug = ref<string | null>(null);
@@ -102,6 +107,7 @@ const projectForm = reactive({
   curseforgeTokenHint: undefined as string | undefined,
   clearCurseforgeToken: false,
   latestRelease: undefined as LatestRelease | undefined,
+  authorId: '',
 });
 
 const postForm = reactive({
@@ -111,15 +117,53 @@ const postForm = reactive({
   bodyMarkdown: '',
   coverImage: '/backgrounds/bg-shrine-overlook.jpg',
   thumbnailImage: '/backgrounds/bg-shrine-overlook.jpg',
-  authorName: 'Srendi',
-  authorRole: 'Founder & Lead Developer',
-  authorAvatar: '/profile.png',
+  authorId: '',
   publishedAt: new Date().toISOString().slice(0, 10),
   categories: ['Coding'] as BlogCategory[],
   featured: false,
 });
 
 const needsAdminLogin = computed(() => !userStore.user?.admin);
+
+const authorOptions = computed<AuthorUser[]>(() => {
+  const map = new Map<string, AuthorUser>();
+  for (const author of authors.value) {
+    if (author.id) map.set(author.id, author);
+  }
+  if (userStore.user?.id && !map.has(userStore.user.id)) {
+    map.set(userStore.user.id, {
+      id: userStore.user.id,
+      name: userStore.user.name,
+      avatar: userStore.user.avatar || '/profile.png',
+    });
+  }
+  for (const project of projects.value) {
+    if (project.author?.id && !map.has(project.author.id)) {
+      map.set(project.author.id, project.author);
+    }
+  }
+  for (const post of posts.value) {
+    if (post.author?.id && !map.has(post.author.id)) {
+      map.set(post.author.id, post.author);
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+});
+
+const selectedProjectAuthor = computed<AuthorUser | undefined>(() =>
+  authorOptions.value.find((u) => u.id === projectForm.authorId),
+);
+
+const selectedPostAuthor = computed<AuthorUser | undefined>(() =>
+  authorOptions.value.find((u) => u.id === postForm.authorId),
+);
+
+function handleAvatarError(event: Event): void {
+  const img = event.target as HTMLImageElement | null;
+  if (img && !img.src.endsWith('/profile.png')) {
+    img.src = '/profile.png';
+  }
+}
 
 const filteredProjects = computed(() => {
   const q = listSearch.value.trim().toLowerCase();
@@ -182,6 +226,7 @@ function resetProjectForm(): void {
   projectForm.curseforgeTokenHint = undefined;
   projectForm.clearCurseforgeToken = false;
   projectForm.latestRelease = undefined;
+  projectForm.authorId = userStore.user?.id ?? '';
 }
 
 function loadProjectIntoForm(project: Project): void {
@@ -213,6 +258,7 @@ function loadProjectIntoForm(project: Project): void {
   projectForm.curseforgeTokenHint = project.curseforgeTokenHint;
   projectForm.clearCurseforgeToken = false;
   projectForm.latestRelease = project.latestRelease ? { ...project.latestRelease } : undefined;
+  projectForm.authorId = project.authorId ?? project.author?.id ?? '';
 }
 
 function resetPostForm(): void {
@@ -226,9 +272,7 @@ function resetPostForm(): void {
     'Write your introduction paragraph here.\n\n## Section Heading\n\nShare development insights, benchmarks, or release notes in **Markdown**.';
   postForm.coverImage = '/backgrounds/bg-shrine-overlook.jpg';
   postForm.thumbnailImage = '/backgrounds/bg-shrine-overlook.jpg';
-  postForm.authorName = userStore.user?.name || 'Srendi';
-  postForm.authorRole = 'Founder & Lead Developer';
-  postForm.authorAvatar = '/profile.png';
+  postForm.authorId = userStore.user?.id ?? authorOptions.value[0]?.id ?? '';
   postForm.publishedAt = new Date().toISOString().slice(0, 10);
   postForm.categories = ['Coding'];
   postForm.featured = false;
@@ -244,9 +288,7 @@ function loadPostIntoForm(post: BlogPost): void {
   postForm.bodyMarkdown = blogPostToMarkdown(post);
   postForm.coverImage = post.coverImage;
   postForm.thumbnailImage = post.thumbnailImage;
-  postForm.authorName = post.author.name;
-  postForm.authorRole = post.author.role;
-  postForm.authorAvatar = post.author.avatar;
+  postForm.authorId = post.authorId ?? post.author?.id ?? '';
   postForm.publishedAt = post.publishedAt;
   postForm.categories = [...post.categories];
   postForm.featured = Boolean(post.featured);
@@ -398,6 +440,7 @@ async function handleSave(): Promise<void> {
           links: cleanLinks,
           curseforgeToken: curseforgeTokenPayload,
           latestRelease: projectForm.latestRelease,
+          authorId: projectForm.authorId,
           featured: projectForm.featured,
           sortOrder: Number(projectForm.sortOrder) || 100,
         },
@@ -436,11 +479,7 @@ async function handleSave(): Promise<void> {
             postForm.thumbnailImage.trim() ||
             postForm.coverImage.trim() ||
             '/backgrounds/bg-shrine-overlook.jpg',
-          author: {
-            name: postForm.authorName.trim() || 'Srendi',
-            role: postForm.authorRole.trim() || 'Developer',
-            avatar: postForm.authorAvatar.trim() || '/profile.png',
-          },
+          authorId: postForm.authorId || undefined,
           publishedAt: postForm.publishedAt,
           categories: postForm.categories.length > 0 ? [...postForm.categories] : ['Coding'],
           featured: postForm.featured,
@@ -476,6 +515,40 @@ function formatSyncSourceLabel(source: string): string {
   if (source === 'modrinth') return 'Modrinth';
   if (source === 'github') return 'GitHub';
   return source;
+}
+
+async function handleSaveProjectAuthor(): Promise<void> {
+  if (!userStore.isLoggedIn || !editingProjectSlug.value) {
+    toast.add({
+      severity: 'warn',
+      summary: 'Sign-in required',
+      detail: 'Sign in to change a project author.',
+      life: 3000,
+    });
+    return;
+  }
+
+  isSavingAuthor.value = true;
+  try {
+    const updated = await updateProjectAuthor(editingProjectSlug.value, projectForm.authorId);
+    projects.value = await fetchProjects();
+    loadProjectIntoForm(updated);
+    toast.add({
+      severity: 'success',
+      summary: 'Author updated',
+      detail: updated.author ? `Author set to ${updated.author.name}.` : 'Project author cleared.',
+      life: 2500,
+    });
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Author update failed',
+      detail: err instanceof Error ? err.message : 'Could not update project author',
+      life: 3500,
+    });
+  } finally {
+    isSavingAuthor.value = false;
+  }
 }
 
 async function handleSyncAllProjects(): Promise<void> {
@@ -670,9 +743,14 @@ async function syncFromRoute(): Promise<void> {
 onMounted(async () => {
   isLoading.value = true;
   try {
-    const [loadedProjects, loadedPosts] = await Promise.all([fetchProjects(), fetchBlogPosts()]);
+    const [loadedProjects, loadedPosts, loadedAuthors] = await Promise.all([
+      fetchProjects(),
+      fetchBlogPosts(),
+      fetchAuthorUsers(),
+    ]);
     projects.value = loadedProjects;
     posts.value = loadedPosts;
+    authors.value = loadedAuthors;
     await syncFromRoute();
   } finally {
     isLoading.value = false;
@@ -759,8 +837,15 @@ onMounted(async () => {
         v-if="needsAdminLogin"
         class="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-sky-800 bg-surface-800 px-6 py-4 text-sm text-surface-200"
       >
-        <span>Sign in with an admin account to create, edit, or delete entries.</span>
+        <span>
+          {{
+            userStore.isLoggedIn
+              ? 'Admin privileges are required to create or edit entries. You can still update a project’s author below.'
+              : 'Sign in with an admin account to create, edit, or delete entries.'
+          }}
+        </span>
         <router-link
+          v-if="!userStore.isLoggedIn"
           :to="{ name: 'Login', query: { redirect: route.fullPath } }"
           class="inline-flex h-10 items-center justify-center rounded-full bg-violet-800 px-5 text-sm font-semibold text-white violet-glow hover:bg-violet-900"
         >
@@ -1101,6 +1186,46 @@ onMounted(async () => {
               </label>
             </div>
 
+            <!-- Optional Project Author -->
+            <div class="flex flex-wrap items-end gap-3">
+              <div class="min-w-60 flex-1 max-w-md">
+                <span class="mb-1.5 block text-sm font-semibold text-surface-200">
+                  Author (Optional)
+                </span>
+                <div class="flex items-center gap-3">
+                  <img
+                    v-if="selectedProjectAuthor"
+                    :src="selectedProjectAuthor.avatar"
+                    :alt="selectedProjectAuthor.name"
+                    width="36"
+                    height="36"
+                    class="size-9 shrink-0 rounded-full bg-surface-900 object-cover ring-1 ring-surface-700"
+                    @error="handleAvatarError"
+                  />
+                  <select
+                    v-model="projectForm.authorId"
+                    aria-label="Project author"
+                    class="w-full rounded-2xl border border-surface-700 bg-surface-900 px-3.5 py-2 text-sm text-surface-50 outline-none focus:border-violet-800"
+                  >
+                    <option value="">None</option>
+                    <option v-for="author in authorOptions" :key="author.id" :value="author.id">
+                      {{ author.name }}
+                    </option>
+                  </select>
+                </div>
+              </div>
+
+              <button
+                v-if="userStore.isLoggedIn && needsAdminLogin && editingProjectSlug"
+                type="button"
+                :disabled="isSavingAuthor"
+                class="inline-flex h-10 items-center justify-center rounded-full bg-violet-800 px-5 text-sm font-semibold text-white violet-glow transition-colors hover:bg-violet-900 disabled:opacity-60 cursor-pointer"
+                @click="handleSaveProjectAuthor"
+              >
+                {{ isSavingAuthor ? 'Updating...' : 'Update Author' }}
+              </button>
+            </div>
+
             <!-- Versions & Loaders Toggle Chips -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
@@ -1384,7 +1509,7 @@ onMounted(async () => {
 
             <!-- Cover Image & Author / Date -->
             <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-              <div class="flex items-center gap-4 md:col-span-7">
+              <div class="flex items-center gap-4 md:col-span-6">
                 <img
                   :src="postForm.coverImage || '/backgrounds/bg-shrine-overlook.jpg'"
                   alt="Cover image preview"
@@ -1420,14 +1545,30 @@ onMounted(async () => {
                 </div>
               </div>
 
-              <label class="block md:col-span-2">
+              <div class="md:col-span-3">
                 <span class="mb-1.5 block text-sm font-semibold text-surface-200">Author</span>
-                <input
-                  v-model="postForm.authorName"
-                  type="text"
-                  class="w-full rounded-2xl border border-surface-700 bg-surface-900 px-3 py-2 text-sm text-surface-50 outline-none focus:border-violet-800"
-                />
-              </label>
+                <div class="flex items-center gap-2.5">
+                  <img
+                    v-if="selectedPostAuthor"
+                    :src="selectedPostAuthor.avatar"
+                    :alt="selectedPostAuthor.name"
+                    width="32"
+                    height="32"
+                    class="size-8 shrink-0 rounded-full bg-surface-900 object-cover ring-1 ring-surface-700"
+                    @error="handleAvatarError"
+                  />
+                  <select
+                    v-model="postForm.authorId"
+                    aria-label="Article author"
+                    class="w-full rounded-2xl border border-surface-700 bg-surface-900 px-3 py-2 text-sm text-surface-50 outline-none focus:border-violet-800"
+                  >
+                    <option v-if="authorOptions.length === 0" value="">Current User</option>
+                    <option v-for="author in authorOptions" :key="author.id" :value="author.id">
+                      {{ author.name }}
+                    </option>
+                  </select>
+                </div>
+              </div>
 
               <label class="block md:col-span-3">
                 <span class="mb-1.5 block text-sm font-semibold text-surface-200">Published Date</span>

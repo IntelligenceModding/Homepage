@@ -1,12 +1,15 @@
 use std::path::Path;
 
+use actix_web::http::header;
 use actix_web::web::Json;
 use actix_web::{delete, get, patch, post, put, web, Error, HttpResponse, Scope};
 use log::error;
 
 use crate::api::{is_safe_path_segment, read_bounded_payload};
 use crate::auth::AdminUser;
-use crate::definitions::{hash_password, PublicUser, User, UserData};
+use crate::definitions::{
+    hash_password, normalize_avatar_url, AuthorUser, PublicUser, User, UserData,
+};
 use crate::storage::database_manager::DatabaseManager;
 use crate::storage::storage_manager::StorageManager;
 
@@ -15,6 +18,7 @@ const MAX_AVATAR_BYTES: usize = 5 * 1024 * 1024; // 5 MiB
 pub fn user_service() -> Scope {
     web::scope("/api/v1/users")
         .service(users_get)
+        .service(users_authors_get)
         .service(user_exists)
         .service(user_get)
         .service(user_delete)
@@ -22,6 +26,23 @@ pub fn user_service() -> Scope {
         .service(user_patch)
         .service(user_picture_put)
         .service(user_picture_get)
+}
+
+#[get("/authors")]
+async fn users_authors_get(
+    _user: User,
+    database_manager: web::Data<DatabaseManager>,
+) -> Result<HttpResponse, Error> {
+    match database_manager.fetch_users().await {
+        Ok(users) => {
+            let authors: Vec<AuthorUser> = users.into_iter().map(AuthorUser::from).collect();
+            Ok(HttpResponse::Ok().json(authors))
+        }
+        Err(err) => {
+            error!("Failed to fetch author users: {err}");
+            Ok(HttpResponse::InternalServerError().finish())
+        }
+    }
 }
 
 #[get("")]
@@ -110,6 +131,7 @@ async fn user_post(
     };
     new_user.password = Some(hashed);
     new_user.admin = Some(new_user.admin.unwrap_or(false));
+    new_user.avatar = normalize_avatar_url(new_user.avatar.as_deref());
 
     match database_manager.add_user(new_user).await {
         Ok(created) => {
@@ -182,11 +204,8 @@ async fn user_patch(
             }
         }
     }
-    if let Some(firstname) = patch.firstname {
-        modified_user.firstname = Some(firstname);
-    }
-    if let Some(lastname) = patch.lastname {
-        modified_user.lastname = Some(lastname);
+    if let Some(avatar) = patch.avatar {
+        modified_user.avatar = normalize_avatar_url(Some(&avatar));
     }
 
     match database_manager.update_user(&modified_user).await {
@@ -232,6 +251,7 @@ async fn user_picture_put(
 #[get("/{userId}/image")]
 async fn user_picture_get(
     path: web::Path<String>,
+    database_manager: web::Data<DatabaseManager>,
     storage_manager: web::Data<StorageManager>,
 ) -> Result<HttpResponse, Error> {
     let user_id = path.into_inner();
@@ -242,7 +262,16 @@ async fn user_picture_get(
     let storage_rel = format!("userimages/{user_id}");
     match storage_manager.get(Path::new(&storage_rel)).await {
         Ok(Some(data)) => Ok(HttpResponse::Ok().content_type("image/png").body(data)),
-        Ok(None) => Ok(HttpResponse::NotFound().finish()),
+        Ok(None) => {
+            if let Ok(Some(found_user)) = database_manager.fetch_user(user_id).await {
+                if let Some(avatar_url) = normalize_avatar_url(found_user.avatar.as_deref()) {
+                    return Ok(HttpResponse::Found()
+                        .insert_header((header::LOCATION, avatar_url))
+                        .finish());
+                }
+            }
+            Ok(HttpResponse::NotFound().finish())
+        }
         Err(err) => {
             error!("Couldn't serve picture: {err}");
             Ok(HttpResponse::InternalServerError().finish())

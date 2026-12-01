@@ -4,6 +4,5 @@ export type User = {
   email: string,
   admin: boolean,
   password?: string,
-  firstname?: string,
-  lastname?: string,
+  avatar?: string,
 }

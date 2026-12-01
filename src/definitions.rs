@@ -61,6 +61,15 @@ pub fn today_iso() -> String {
     chrono::Utc::now().format("%Y-%m-%d").to_string()
 }
 
+pub const DEFAULT_AVATAR: &str = "/profile.png";
+
+pub fn normalize_avatar_url(raw: Option<&str>) -> Option<String> {
+    raw.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .filter(|s| s.starts_with('/') || s.starts_with("https://") || s.starts_with("http://"))
+        .map(ToString::to_string)
+}
+
 // ============================================================================
 // Users
 // ============================================================================
@@ -71,8 +80,8 @@ pub struct UserData {
     pub name: Option<String>,
     pub email: Option<String>,
     pub password: Option<String>,
-    pub firstname: Option<String>,
-    pub lastname: Option<String>,
+    #[serde(default, alias = "profilePicture", alias = "profile_picture")]
+    pub avatar: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, SurrealValue)]
@@ -82,8 +91,7 @@ pub struct User {
     pub name: String,
     pub email: String,
     pub password: String,
-    pub firstname: Option<String>,
-    pub lastname: Option<String>,
+    pub avatar: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -92,20 +100,45 @@ pub struct PublicUser {
     pub admin: bool,
     pub name: String,
     pub email: String,
-    pub firstname: Option<String>,
-    pub lastname: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<String>,
 }
 
 impl From<User> for PublicUser {
     fn from(user: User) -> Self {
+        let avatar = normalize_avatar_url(user.avatar.as_deref());
         Self {
             id: record_id_key_to_string(&user.id.key),
             admin: user.admin,
             name: user.name,
             email: user.email,
-            firstname: user.firstname,
-            lastname: user.lastname,
+            avatar,
         }
+    }
+}
+
+/// Safe public user representation attached to blog posts and projects.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthorUser {
+    pub id: String,
+    pub name: String,
+    pub avatar: String,
+}
+
+impl From<&User> for AuthorUser {
+    fn from(user: &User) -> Self {
+        Self {
+            id: record_id_key_to_string(&user.id.key),
+            name: user.name.clone(),
+            avatar: user.resolved_avatar(),
+        }
+    }
+}
+
+impl From<User> for AuthorUser {
+    fn from(user: User) -> Self {
+        Self::from(&user)
     }
 }
 
@@ -120,6 +153,26 @@ impl User {
         }
         record_id_key_to_string(&self.id.key) == to_compare
     }
+
+    pub fn resolved_avatar(&self) -> String {
+        normalize_avatar_url(self.avatar.as_deref())
+            .unwrap_or_else(|| DEFAULT_AVATAR.to_string())
+    }
+}
+
+pub fn resolve_user_by_key<'a>(users: &'a [User], key: &str) -> Option<&'a User> {
+    let trimmed = key.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let stripped = trimmed.strip_prefix("user:").unwrap_or(trimmed);
+    users.iter().find(|u| {
+        let id_str = record_id_key_to_string(&u.id.key);
+        id_str == trimmed
+            || id_str == stripped
+            || u.name.eq_ignore_ascii_case(trimmed)
+            || u.email.eq_ignore_ascii_case(trimmed)
+    })
 }
 
 // ============================================================================
@@ -167,6 +220,7 @@ pub struct ProjectContent {
     pub links: Vec<ProjectLink>,
     pub curseforge_token: Option<String>,
     pub latest_release: Option<LatestRelease>,
+    pub author_id: Option<String>,
     pub featured: bool,
     pub sort_order: i32,
 }
@@ -192,6 +246,7 @@ pub struct ProjectRecord {
     pub links: Vec<ProjectLink>,
     pub curseforge_token: Option<String>,
     pub latest_release: Option<LatestRelease>,
+    pub author_id: Option<String>,
     pub featured: bool,
     pub sort_order: i32,
 }
@@ -223,12 +278,16 @@ pub struct ProjectResponse {
     pub curseforge_token_hint: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latest_release: Option<LatestRelease>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author: Option<AuthorUser>,
     pub featured: bool,
     pub sort_order: i32,
 }
 
-impl From<ProjectRecord> for ProjectResponse {
-    fn from(r: ProjectRecord) -> Self {
+impl ProjectResponse {
+    pub fn from_record(r: ProjectRecord, users: &[User]) -> Self {
         let clean_tok = r
             .curseforge_token
             .as_deref()
@@ -236,6 +295,16 @@ impl From<ProjectRecord> for ProjectResponse {
             .filter(|s| !s.is_empty());
         let has_curseforge_token = clean_tok.is_some();
         let curseforge_token_hint = clean_tok.map(crate::sync::mask_token);
+
+        let author = r
+            .author_id
+            .as_deref()
+            .and_then(|key| resolve_user_by_key(users, key))
+            .map(AuthorUser::from);
+        let author_id = author
+            .as_ref()
+            .map(|a| a.id.clone())
+            .or_else(|| r.author_id.filter(|s| !s.trim().is_empty()));
 
         Self {
             id: record_id_key_to_string(&r.id.key),
@@ -258,6 +327,8 @@ impl From<ProjectRecord> for ProjectResponse {
             has_curseforge_token,
             curseforge_token_hint,
             latest_release: r.latest_release,
+            author_id,
+            author,
             featured: r.featured,
             sort_order: r.sort_order,
         }
@@ -297,6 +368,7 @@ pub struct ProjectInput {
     pub links: Vec<ProjectLink>,
     pub curseforge_token: Option<String>,
     pub latest_release: Option<LatestRelease>,
+    pub author_id: Option<String>,
     #[serde(default)]
     pub featured: bool,
     #[serde(default = "default_sort_order")]
@@ -332,6 +404,7 @@ impl ProjectInput {
         self,
         existing_curseforge_token: Option<String>,
         existing_created_at: Option<String>,
+        resolved_author_id: Option<String>,
     ) -> ProjectContent {
         let slug = self
             .slug
@@ -397,6 +470,7 @@ impl ProjectInput {
             links: self.links,
             curseforge_token,
             latest_release: self.latest_release,
+            author_id: resolved_author_id,
             featured: self.featured,
             sort_order: self.sort_order,
         }
@@ -424,6 +498,7 @@ impl ProjectRecord {
             links: self.links,
             curseforge_token: self.curseforge_token,
             latest_release: self.latest_release,
+            author_id: self.author_id,
             featured: self.featured,
             sort_order: self.sort_order,
         }
@@ -434,41 +509,6 @@ impl ProjectRecord {
 // Blog Posts
 // ============================================================================
 
-#[derive(Serialize, Deserialize, Debug, Clone, SurrealValue)]
-pub struct BlogAuthor {
-    pub name: String,
-    pub role: String,
-    pub avatar: String,
-}
-
-impl Default for BlogAuthor {
-    fn default() -> Self {
-        Self {
-            name: "Intelligence Team".to_string(),
-            role: "Developer".to_string(),
-            avatar: "/BH_INH_Logo_2.png".to_string(),
-        }
-    }
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, SurrealValue)]
-pub struct BlogContentBlock {
-    #[serde(rename = "type")]
-    pub block_type: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub src: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub alt: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub caption: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub align: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub author: Option<String>,
-}
-
 #[derive(Debug, Clone, SurrealValue)]
 pub struct BlogPostContent {
     pub slug: String,
@@ -477,14 +517,13 @@ pub struct BlogPostContent {
     pub body_markdown: String,
     pub cover_image: String,
     pub thumbnail_image: String,
-    pub author: BlogAuthor,
+    pub author_id: Option<String>,
     pub published_at: String,
     pub read_time_minutes: i32,
     pub categories: Vec<String>,
     pub likes: i32,
     pub views: i32,
     pub featured: bool,
-    pub content: Vec<BlogContentBlock>,
 }
 
 #[derive(Debug, Clone, SurrealValue)]
@@ -496,14 +535,13 @@ pub struct BlogPostRecord {
     pub body_markdown: String,
     pub cover_image: String,
     pub thumbnail_image: String,
-    pub author: BlogAuthor,
+    pub author_id: Option<String>,
     pub published_at: String,
     pub read_time_minutes: i32,
     pub categories: Vec<String>,
     pub likes: i32,
     pub views: i32,
     pub featured: bool,
-    pub content: Vec<BlogContentBlock>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -516,18 +554,38 @@ pub struct BlogPostResponse {
     pub body_markdown: String,
     pub cover_image: String,
     pub thumbnail_image: String,
-    pub author: BlogAuthor,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_id: Option<String>,
+    pub author: AuthorUser,
     pub published_at: String,
     pub read_time_minutes: i32,
     pub categories: Vec<String>,
     pub likes: i32,
     pub views: i32,
     pub featured: bool,
-    pub content: Vec<BlogContentBlock>,
 }
 
-impl From<BlogPostRecord> for BlogPostResponse {
-    fn from(r: BlogPostRecord) -> Self {
+impl BlogPostResponse {
+    pub fn from_record(r: BlogPostRecord, users: &[User]) -> Self {
+        let resolved_user = r
+            .author_id
+            .as_deref()
+            .and_then(|key| resolve_user_by_key(users, key));
+
+        let (author_id, author) = if let Some(user) = resolved_user {
+            let author_user = AuthorUser::from(user);
+            (Some(author_user.id.clone()), author_user)
+        } else {
+            (
+                r.author_id.filter(|s| !s.trim().is_empty()),
+                AuthorUser {
+                    id: String::new(),
+                    name: "Intelligence Team".to_string(),
+                    avatar: DEFAULT_AVATAR.to_string(),
+                },
+            )
+        };
+
         Self {
             id: record_id_key_to_string(&r.id.key),
             slug: r.slug,
@@ -536,14 +594,14 @@ impl From<BlogPostRecord> for BlogPostResponse {
             body_markdown: r.body_markdown,
             cover_image: r.cover_image,
             thumbnail_image: r.thumbnail_image,
-            author: r.author,
+            author_id,
+            author,
             published_at: r.published_at,
             read_time_minutes: r.read_time_minutes,
             categories: r.categories,
             likes: r.likes,
             views: r.views,
             featured: r.featured,
-            content: r.content,
         }
     }
 }
@@ -560,7 +618,7 @@ pub struct BlogPostInput {
     #[serde(default = "default_cover_image")]
     pub cover_image: String,
     pub thumbnail_image: Option<String>,
-    pub author: Option<BlogAuthor>,
+    pub author_id: Option<String>,
     pub published_at: Option<String>,
     pub read_time_minutes: Option<i32>,
     #[serde(default)]
@@ -569,8 +627,6 @@ pub struct BlogPostInput {
     pub views: Option<i32>,
     #[serde(default)]
     pub featured: bool,
-    #[serde(default)]
-    pub content: Vec<BlogContentBlock>,
 }
 
 fn default_cover_image() -> String {
@@ -578,7 +634,12 @@ fn default_cover_image() -> String {
 }
 
 impl BlogPostInput {
-    pub fn into_content(self, fallback_author: &User, existing_likes: i32, existing_views: i32) -> BlogPostContent {
+    pub fn into_content(
+        self,
+        resolved_author_id: Option<String>,
+        existing_likes: i32,
+        existing_views: i32,
+    ) -> BlogPostContent {
         let slug = self
             .slug
             .filter(|s| !s.trim().is_empty())
@@ -589,16 +650,6 @@ impl BlogPostInput {
             .thumbnail_image
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| self.cover_image.clone());
-
-        let author = self.author.unwrap_or_else(|| BlogAuthor {
-            name: fallback_author.name.clone(),
-            role: if fallback_author.admin {
-                "Team Developer".to_string()
-            } else {
-                "Contributor".to_string()
-            },
-            avatar: "/profile.png".to_string(),
-        });
 
         let read_time_minutes = self
             .read_time_minutes
@@ -617,14 +668,13 @@ impl BlogPostInput {
             body_markdown: self.body_markdown,
             cover_image: self.cover_image,
             thumbnail_image,
-            author,
+            author_id: resolved_author_id,
             published_at,
             read_time_minutes,
             categories: self.categories,
             likes: self.likes.unwrap_or(existing_likes),
             views: self.views.unwrap_or(existing_views),
             featured: self.featured,
-            content: self.content,
         }
     }
 }
@@ -656,5 +706,20 @@ mod tests {
         assert_eq!(estimate_read_time_minutes("hello world"), 1);
         let long_text = "word ".repeat(650);
         assert_eq!(estimate_read_time_minutes(&long_text), 4);
+    }
+
+    #[test]
+    fn normalize_avatar_accepts_paths_and_http_urls() {
+        assert_eq!(
+            normalize_avatar_url(Some(" https://github.com/SirEndii.png ")),
+            Some("https://github.com/SirEndii.png".to_string())
+        );
+        assert_eq!(
+            normalize_avatar_url(Some("/profile.png")),
+            Some("/profile.png".to_string())
+        );
+        assert_eq!(normalize_avatar_url(Some("javascript:alert(1)")), None);
+        assert_eq!(normalize_avatar_url(Some("   ")), None);
+        assert_eq!(normalize_avatar_url(None), None);
     }
 }
