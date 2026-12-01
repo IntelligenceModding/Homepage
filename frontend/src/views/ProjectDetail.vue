@@ -12,7 +12,7 @@ import type { Project } from '@/types/models';
 const route = useRoute();
 const userStore = useUserStore();
 const project = ref<Project | undefined>(undefined);
-const relatedProjects = ref<Project[]>([]);
+const moreProjects = ref<Project[]>([]);
 const isLoading = ref(true);
 
 const projectTypeLabel = computed(() => {
@@ -27,7 +27,7 @@ async function loadProject(slug: string): Promise<void> {
   try {
     const [found, all] = await Promise.all([fetchProjectBySlug(slug), fetchProjects()]);
     project.value = found;
-    relatedProjects.value = all.filter((item) => item.slug !== slug).slice(0, 3);
+    moreProjects.value = all.filter((item) => item.slug !== slug).sort(() => Math.random() - 0.5).slice(0, 3);
     if (found) {
       document.title = `${found.title} — Intelligence Modding`;
     }
@@ -253,51 +253,12 @@ watch(
               </div>
             </div>
 
-            <!-- Latest Release Changelog (synced from Modrinth / CurseForge / GitHub) -->
-            <div
-              v-if="project.latestRelease"
-              class="mt-10 border-t border-surface-700 pt-8"
-            >
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 class="text-2xl font-semibold text-surface-50">
-                    Latest Release: {{ project.latestRelease.versionNumber }}
-                  </h2>
-                  <p class="mt-1 text-sm text-surface-400">
-                    {{ formatDate(project.latestRelease.publishedAt) }} &middot;
-                    {{ project.latestRelease.fileName }}
-                  </p>
-                </div>
-                <span class="rounded-md bg-surface-700 px-2.5 py-1 text-xs font-medium text-surface-200">
-                  {{
-                    project.latestRelease.source === 'curseforge'
-                      ? 'CurseForge'
-                      : project.latestRelease.source === 'modrinth'
-                        ? 'Modrinth'
-                        : project.latestRelease.source === 'github'
-                          ? 'GitHub'
-                          : project.latestRelease.source
-                  }}
-                </span>
-              </div>
-
-              <div
-                v-if="project.latestRelease.changelog.trim().length > 0"
-                class="mt-5 rounded-3xl bg-surface-900 p-6"
-              >
-                <MarkdownContent
-                  :source="project.latestRelease.changelog"
-                  variant="project"
-                />
-              </div>
-            </div>
-
             <!-- Related Projects Strip -->
-            <div v-if="relatedProjects.length > 0" class="mt-12 border-t border-surface-700 pt-8">
+            <div v-if="moreProjects.length > 0" class="mt-12 border-t border-surface-700 pt-8">
               <h2 class="text-xl font-semibold text-surface-50">More from Intelligence</h2>
               <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <router-link
-                  v-for="related in relatedProjects"
+                  v-for="related in moreProjects"
                   :key="related.id"
                   :to="{ name: 'ProjectDetail', params: { slug: related.slug } }"
                   class="group flex items-center gap-3 rounded-2xl bg-surface-900 p-3 transition-all hover:ring-2 hover:ring-violet-800"
