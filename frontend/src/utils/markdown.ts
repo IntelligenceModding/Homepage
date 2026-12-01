@@ -1,0 +1,399 @@
+import { Marked } from 'marked';
+import DOMPurify from 'dompurify';
+
+const markdownParser = new Marked({
+  gfm: true,
+  breaks: true,
+});
+
+const EXTRA_ALLOWED_TAGS = [
+  'details',
+  'summary',
+  'center',
+  'picture',
+  'source',
+  'figure',
+  'figcaption',
+  'video',
+  'audio',
+  'mark',
+  'kbd',
+  'sub',
+  'sup',
+  'del',
+  'ins',
+  'small',
+  'abbr',
+  'cite',
+  'q',
+  'dl',
+  'dt',
+  'dd',
+  'colgroup',
+  'col',
+  'caption',
+  'thead',
+  'tbody',
+  'tfoot',
+  'section',
+  'article',
+  'aside',
+  'header',
+  'footer',
+];
+
+const EXTRA_ALLOWED_ATTRS = [
+  'align',
+  'valign',
+  'width',
+  'height',
+  'style',
+  'class',
+  'id',
+  'title',
+  'alt',
+  'href',
+  'src',
+  'srcset',
+  'sizes',
+  'media',
+  'target',
+  'rel',
+  'open',
+  'colspan',
+  'rowspan',
+  'border',
+  'cellpadding',
+  'cellspacing',
+  'start',
+  'reversed',
+  'type',
+  'controls',
+  'loop',
+  'muted',
+  'playsinline',
+  'poster',
+  'loading',
+  'decoding',
+  'dir',
+  'lang',
+];
+
+const FORBIDDEN_TAGS = [
+  'script',
+  'style',
+  'iframe',
+  'object',
+  'embed',
+  'form',
+  'input',
+  'textarea',
+  'select',
+  'button',
+  'meta',
+  'link',
+  'base',
+];
+
+const ALLOWED_STYLE_PROPERTIES = new Set([
+  'align-content',
+  'align-items',
+  'align-self',
+  'aspect-ratio',
+  'background',
+  'background-color',
+  'border',
+  'border-bottom',
+  'border-collapse',
+  'border-color',
+  'border-left',
+  'border-radius',
+  'border-right',
+  'border-spacing',
+  'border-style',
+  'border-top',
+  'border-width',
+  'box-shadow',
+  'box-sizing',
+  'clear',
+  'color',
+  'column-gap',
+  'display',
+  'flex',
+  'flex-basis',
+  'flex-direction',
+  'flex-grow',
+  'flex-shrink',
+  'flex-wrap',
+  'float',
+  'font-family',
+  'font-size',
+  'font-style',
+  'font-weight',
+  'gap',
+  'grid-column',
+  'grid-row',
+  'grid-template-columns',
+  'grid-template-rows',
+  'height',
+  'justify-content',
+  'justify-items',
+  'justify-self',
+  'letter-spacing',
+  'line-height',
+  'list-style',
+  'list-style-type',
+  'margin',
+  'margin-block',
+  'margin-bottom',
+  'margin-inline',
+  'margin-left',
+  'margin-right',
+  'margin-top',
+  'max-height',
+  'max-width',
+  'min-height',
+  'min-width',
+  'object-fit',
+  'object-position',
+  'opacity',
+  'overflow',
+  'overflow-x',
+  'overflow-y',
+  'padding',
+  'padding-block',
+  'padding-bottom',
+  'padding-inline',
+  'padding-left',
+  'padding-right',
+  'padding-top',
+  'place-items',
+  'row-gap',
+  'text-align',
+  'text-decoration',
+  'text-transform',
+  'vertical-align',
+  'white-space',
+  'width',
+  'word-break',
+]);
+
+const ALLOWED_DISPLAY_VALUES = new Set([
+  'block',
+  'inline',
+  'inline-block',
+  'flex',
+  'inline-flex',
+  'grid',
+  'inline-grid',
+  'table',
+  'table-cell',
+  'table-row',
+  'none',
+  'contents',
+]);
+
+const UNSAFE_CSS_VALUE_RE = /url\s*\(|expression\s*\(|javascript:|vbscript:|data:|@import|-moz-binding|behavior\s*:/i;
+
+export function toCssDimension(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    return `${trimmed}px`;
+  }
+  if (/^\d+(\.\d+)?(px|%|rem|em|vw|vh|ch)$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return null;
+}
+
+export function sanitizeInlineStyle(rawStyle: string): string {
+  const safeDeclarations: string[] = [];
+
+  for (const part of rawStyle.split(';')) {
+    const colonIndex = part.indexOf(':');
+    if (colonIndex === -1) continue;
+
+    const prop = part.slice(0, colonIndex).trim().toLowerCase();
+    const val = part.slice(colonIndex + 1).trim();
+
+    if (!prop || !val) continue;
+    if (!ALLOWED_STYLE_PROPERTIES.has(prop)) continue;
+    if (UNSAFE_CSS_VALUE_RE.test(val)) continue;
+    if (prop === 'display' && !ALLOWED_DISPLAY_VALUES.has(val.toLowerCase())) continue;
+
+    safeDeclarations.push(`${prop}: ${val}`);
+  }
+
+  return safeDeclarations.join('; ');
+}
+
+function applyPostSanitizeAttributes(node: Element): void {
+  if (!(node instanceof HTMLElement)) return;
+
+  if (node.hasAttribute('style')) {
+    const cleaned = sanitizeInlineStyle(node.getAttribute('style') ?? '');
+    if (cleaned) {
+      node.setAttribute('style', cleaned);
+    } else {
+      node.removeAttribute('style');
+    }
+  }
+
+  const tag = node.tagName;
+
+  if (tag === 'IMG' || tag === 'VIDEO') {
+    const cssWidth = toCssDimension(node.getAttribute('width'));
+    const cssHeight = toCssDimension(node.getAttribute('height'));
+
+    if (cssWidth && !node.style.width) {
+      node.style.width = cssWidth;
+      if (!cssHeight && !node.style.height) {
+        node.style.height = 'auto';
+      }
+    }
+
+    if (cssHeight && !node.style.height) {
+      node.style.height = cssHeight;
+      if (!cssWidth && !node.style.width) {
+        node.style.width = 'auto';
+      }
+      if (!node.style.objectFit) {
+        node.style.objectFit = 'contain';
+      }
+    }
+
+    if (tag === 'IMG' && !node.getAttribute('loading')) {
+      node.setAttribute('loading', 'lazy');
+    }
+  }
+
+  if (tag === 'A') {
+    const href = node.getAttribute('href')?.trim() ?? '';
+    const isExternal = /^https?:\/\//i.test(href);
+    const currentTarget = node.getAttribute('target');
+
+    if (isExternal && currentTarget !== '_self') {
+      node.setAttribute('target', '_blank');
+      node.setAttribute('rel', 'noopener noreferrer');
+    } else if (currentTarget === '_blank') {
+      node.setAttribute('rel', 'noopener noreferrer');
+    }
+  }
+}
+
+export function renderMarkdownHtml(source: string): string {
+  const raw = source?.trim();
+  if (!raw) return '';
+
+  const parsed = markdownParser.parse(raw, { async: false });
+  const html = typeof parsed === 'string' ? parsed : '';
+
+  DOMPurify.addHook('afterSanitizeAttributes', applyPostSanitizeAttributes);
+  try {
+    return DOMPurify.sanitize(html, {
+      USE_PROFILES: { html: true },
+      ADD_TAGS: EXTRA_ALLOWED_TAGS,
+      ADD_ATTR: EXTRA_ALLOWED_ATTRS,
+      FORBID_TAGS: FORBIDDEN_TAGS,
+      FORBID_ATTR: ['srcdoc'],
+    });
+  } finally {
+    DOMPurify.removeHook('afterSanitizeAttributes');
+  }
+}
+
+export function stripMarkupForWordCount(source: string): string {
+  return source
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&[a-z#0-9]+;/gi, ' ')
+    .trim();
+}
+
+export interface HtmlImageConfig {
+  src: string;
+  alt: string;
+  width: string;
+  height: string;
+  href: string;
+  align: '' | 'center' | 'left' | 'right';
+  style: string;
+}
+
+export interface DetectedHtmlImage {
+  start: number;
+  end: number;
+  config: HtmlImageConfig;
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function extractAttr(tag: string, name: string): string {
+  const regex = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i');
+  const match = tag.match(regex);
+  return (match?.[1] ?? match?.[2] ?? match?.[3] ?? '').trim();
+}
+
+export function detectHtmlImageAtCursor(source: string, cursorPos: number): DetectedHtmlImage | null {
+  const imgRegex = /<img\b[^>]*>/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = imgRegex.exec(source)) !== null) {
+    const start = match.index;
+    const end = start + match[0].length;
+    if (cursorPos >= start && cursorPos <= end) {
+      const tag = match[0];
+      const alignRaw = extractAttr(tag, 'align').toLowerCase();
+      const align: HtmlImageConfig['align'] =
+        alignRaw === 'center' || alignRaw === 'left' || alignRaw === 'right' ? alignRaw : '';
+
+      return {
+        start,
+        end,
+        config: {
+          src: extractAttr(tag, 'src'),
+          alt: extractAttr(tag, 'alt'),
+          width: extractAttr(tag, 'width'),
+          height: extractAttr(tag, 'height'),
+          href: '',
+          align,
+          style: extractAttr(tag, 'style'),
+        },
+      };
+    }
+  }
+
+  return null;
+}
+
+export function buildHtmlImageMarkup(config: HtmlImageConfig, inlineOnly = false): string {
+  const attrs: string[] = [];
+  if (config.src.trim()) attrs.push(`src="${escapeHtmlAttr(config.src.trim())}"`);
+  attrs.push(`alt="${escapeHtmlAttr(config.alt.trim())}"`);
+  if (config.width.trim()) attrs.push(`width="${escapeHtmlAttr(config.width.trim())}"`);
+  if (config.height.trim()) attrs.push(`height="${escapeHtmlAttr(config.height.trim())}"`);
+  if (config.style.trim()) attrs.push(`style="${escapeHtmlAttr(config.style.trim())}"`);
+
+  const imgTag = `<img ${attrs.join(' ')}>`;
+  if (inlineOnly) {
+    return imgTag;
+  }
+
+  const href = config.href.trim();
+  const inner = href
+    ? `<a href="${escapeHtmlAttr(href)}">\n    ${imgTag}\n  </a>`
+    : imgTag;
+
+  if (config.align) {
+    if (href) {
+      return `<p align="${config.align}">\n  ${inner}\n</p>`;
+    }
+    return `<p align="${config.align}">\n  ${imgTag}\n</p>`;
+  }
+
+  return href ? `<a href="${escapeHtmlAttr(href)}">\n  ${imgTag}\n</a>` : imgTag;
+}

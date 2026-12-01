@@ -1,5 +1,6 @@
 import { requestBackend } from '@/scripts/data';
 import { useUserStore } from '@/stores/user';
+import { stripMarkupForWordCount } from '@/utils/markdown';
 import type {
   BlogContentBlock,
   BlogPost,
@@ -28,7 +29,7 @@ export function slugify(input: string): string {
 }
 
 export function estimateReadTime(markdown: string): number {
-  const words = markdown.trim().split(/\s+/).filter(Boolean).length;
+  const words = stripMarkupForWordCount(markdown).split(/\s+/).filter(Boolean).length;
   return Math.max(1, Math.ceil(words / 210));
 }
 

@@ -866,7 +866,7 @@ onMounted(async () => {
                   {{ editingProjectSlug ? 'Edit Project' : 'Create New Project' }}
                 </h2>
                 <p class="mt-0.5 text-sm text-surface-400">
-                  {{ editingProjectSlug ? `/projects/${editingProjectSlug}` : 'Fill in project metadata and write the description in Markdown.' }}
+                  {{ editingProjectSlug ? `/projects/${editingProjectSlug}` : 'Fill in project metadata and write the description in Markdown or HTML.' }}
                 </p>
               </div>
 
@@ -1144,15 +1144,16 @@ onMounted(async () => {
               </div>
             </div>
 
-            <!-- Markdown Description -->
+            <!-- Markdown / HTML Description -->
             <div>
               <span class="mb-2 block text-sm font-semibold text-surface-200">
-                Project Description (Markdown)
+                Project Description (Markdown &amp; HTML)
               </span>
               <MarkdownEditor
                 v-model="projectForm.bodyMarkdown"
                 preview-variant="project"
-                placeholder="Write detailed documentation, installation steps, and showcase notes in Markdown..."
+                :allow-html="true"
+                placeholder="Write detailed documentation, installation steps, and showcase notes in Markdown or HTML..."
                 @upload-error="handleEditorUploadError"
               />
             </div>

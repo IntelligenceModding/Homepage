@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DitherPixel } from '@/types/DitherPixel';
 
-// Deterministic pseudo-random pixel dither matching Figma Group 7 (19px x 19px grid over 4 rows = 76px)
+// Deterministic pseudo-random pixel dither (19px x 19px grid over 4 rows = 76px)
 const columns = 190;
 const rows = 4;
 const pixelSize = 19;

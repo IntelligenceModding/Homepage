@@ -28,12 +28,12 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Signature ENDI violet pill glow */
+/* Figma Violet pill glow */
 .violet-glow {
   filter: drop-shadow(0 0 4px rgb(91 33 182 / 0.6));
 }
 
-/* Match PrimeVue Checkbox to ENDI violet accent */
+/* Match PrimeVue Checkbox to figma violet accent */
 .p-checkbox {
   width: 1.125rem;
   height: 1.125rem;
