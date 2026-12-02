@@ -11,3 +11,4 @@ Dockerfile
 .dockerignore
 *.log
 *.md
+!public/*.md

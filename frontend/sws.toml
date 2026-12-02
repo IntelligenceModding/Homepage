@@ -21,8 +21,14 @@ Referrer-Policy = "strict-origin-when-cross-origin"
 source = "/**/*.{png,jpg,jpeg,webp,gif,svg,ico,woff2}"
 [advanced.headers.headers]
 Cache-Control = "public, max-age=31536000"
+CDN-Cache-Control = "max-age=300"
 
 [[advanced.headers]]
 source = "/assets/*"
 [advanced.headers.headers]
 Cache-Control = "public, max-age=31536000, immutable"
+
+[[advanced.headers]]
+source = "/assets/*.{js,css,woff2}"
+[advanced.headers.headers]
+CDN-Cache-Control = "max-age=31536000"
