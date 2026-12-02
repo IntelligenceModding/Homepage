@@ -21,6 +21,7 @@ declare module 'vue' {
     SiteFooter: typeof import('./src/components/SiteFooter.vue')['default']
     SiteNavbar: typeof import('./src/components/SiteNavbar.vue')['default']
     SocialIcon: typeof import('./src/components/SocialIcon.vue')['default']
+    ThemedSelect: typeof import('./src/components/ThemedSelect.vue')['default']
   }
 }
 
@@ -35,4 +36,5 @@ declare global {
   const SiteFooter: typeof import('./src/components/SiteFooter.vue')['default']
   const SiteNavbar: typeof import('./src/components/SiteNavbar.vue')['default']
   const SocialIcon: typeof import('./src/components/SocialIcon.vue')['default']
+  const ThemedSelect: typeof import('./src/components/ThemedSelect.vue')['default']
 }

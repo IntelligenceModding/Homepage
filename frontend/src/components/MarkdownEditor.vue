@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import MarkdownContent from '@/components/MarkdownContent.vue';
+import ThemedSelect, { type SelectOption } from '@/components/ThemedSelect.vue';
 import { estimateReadTime, uploadMediaFile } from '@/services/contentService';
 import {
   buildHtmlImageMarkup,
@@ -37,6 +38,13 @@ const fileInputRef = ref<HTMLInputElement | null>(null);
 const htmlImgFileInputRef = ref<HTMLInputElement | null>(null);
 const isUploading = ref(false);
 const isUploadingHtmlImg = ref(false);
+
+const alignOptions: SelectOption[] = [
+  { value: 'center', label: 'Center' },
+  { value: '', label: 'Inline' },
+  { value: 'left', label: 'Left' },
+  { value: 'right', label: 'Right' },
+];
 
 const showHtmlBar = ref(props.allowHtml && props.previewVariant === 'project');
 const showHtmlImagePanel = ref(false);
@@ -638,16 +646,14 @@ async function handleDrop(event: DragEvent): Promise<void> {
         </div>
 
         <div v-if="!editingImageRange" class="sm:col-span-2">
-          <label class="mb-1 block text-xs font-medium text-surface-300">Alignment</label>
-          <select
-            v-model="htmlImageForm.align"
-            class="w-full rounded-xl border border-surface-700 bg-surface-900 px-2.5 py-1.5 text-xs text-surface-50 outline-none focus:border-violet-800"
-          >
-            <option value="center">Center</option>
-            <option value="">Inline</option>
-            <option value="left">Left</option>
-            <option value="right">Right</option>
-          </select>
+          <span class="mb-1 block text-xs font-medium text-surface-300">Alignment</span>
+          <ThemedSelect
+            :model-value="htmlImageForm.align"
+            :options="alignOptions"
+            aria-label="Image alignment"
+            variant="compact"
+            @update:model-value="htmlImageForm.align = $event as HtmlImageConfig['align']"
+          />
         </div>
 
         <div v-if="!editingImageRange" class="sm:col-span-3">

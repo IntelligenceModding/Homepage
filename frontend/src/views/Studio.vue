@@ -4,11 +4,13 @@ import { useRoute, useRouter } from 'vue-router';
 import { useToast } from 'primevue/usetoast';
 import SiteNavbar from '@/components/SiteNavbar.vue';
 import MarkdownEditor from '@/components/MarkdownEditor.vue';
+import ThemedSelect, { type SelectOption } from '@/components/ThemedSelect.vue';
 import {
   BLOG_CATEGORIES,
   PROJECT_FILTER_GROUPS,
   PROJECT_TYPE_OPTIONS,
 } from '@/data/catalogConstants';
+import { sizedAvatarUrl } from '@/utils/text';
 import {
   blogPostToMarkdown,
   deleteBlogPost,
@@ -72,12 +74,22 @@ const modLoaders = (PROJECT_FILTER_GROUPS[1]?.options ?? [
   'NeoForge',
   'Quilt',
 ]) as ModLoader[];
-const linkPlatforms: ProjectLink['platform'][] = [
-  'curseforge',
-  'modrinth',
-  'github',
-  'wiki',
-  'website',
+const syncSourceOptions: SelectOption[] = [
+  { value: 'auto', label: 'Auto (Newest)' },
+  { value: 'curseforge', label: 'CurseForge' },
+  { value: 'modrinth', label: 'Modrinth' },
+  { value: 'github', label: 'GitHub' },
+];
+const projectTypeSelectOptions: SelectOption[] = PROJECT_TYPE_OPTIONS.map((opt) => ({
+  value: opt.value,
+  label: opt.label,
+}));
+const linkPlatformOptions: SelectOption[] = [
+  { value: 'curseforge', label: 'CurseForge' },
+  { value: 'modrinth', label: 'Modrinth' },
+  { value: 'github', label: 'GitHub' },
+  { value: 'wiki', label: 'Wiki' },
+  { value: 'website', label: 'Website' },
 ];
 
 const iconUploadRef = ref<HTMLInputElement | null>(null);
@@ -150,20 +162,29 @@ const authorOptions = computed<AuthorUser[]>(() => {
   return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
 });
 
-const selectedProjectAuthor = computed<AuthorUser | undefined>(() =>
-  authorOptions.value.find((u) => u.id === projectForm.authorId),
-);
+const projectAuthorSelectOptions = computed<SelectOption[]>(() => [
+  {
+    value: '',
+    label: 'Intelligence Team (Default)',
+    avatar: '/intelligence_small.webp',
+  },
+  ...authorOptions.value.map((author) => ({
+    value: author.id,
+    label: author.name,
+    avatar: sizedAvatarUrl(author.avatar || '/intelligence_small.webp', 48),
+  })),
+]);
 
-const selectedPostAuthor = computed<AuthorUser | undefined>(() =>
-  authorOptions.value.find((u) => u.id === postForm.authorId),
-);
-
-function handleAvatarError(event: Event): void {
-  const img = event.target as HTMLImageElement | null;
-  if (img && !img.src.endsWith('/intelligence_small.webp')) {
-    img.src = '/intelligence_small.webp';
+const postAuthorSelectOptions = computed<SelectOption[]>(() => {
+  if (authorOptions.value.length === 0) {
+    return [{ value: '', label: 'Current User', avatar: '/intelligence_small.webp' }];
   }
-}
+  return authorOptions.value.map((author) => ({
+    value: author.id,
+    label: author.name,
+    avatar: sizedAvatarUrl(author.avatar || '/intelligence_small.webp', 48),
+  }));
+});
 
 const filteredProjects = computed(() => {
   const q = listSearch.value.trim().toLowerCase();
@@ -962,16 +983,12 @@ onMounted(async () => {
 
               <div class="flex flex-wrap items-center gap-2.5">
                 <div class="inline-flex items-center rounded-full border border-sky-800 bg-surface-900 p-0.5">
-                  <select
+                  <ThemedSelect
                     v-model="syncSource"
+                    :options="syncSourceOptions"
                     aria-label="Release sync source"
-                    class="rounded-l-full bg-transparent py-1.5 pr-2 pl-3 text-xs font-semibold text-surface-200 outline-none cursor-pointer"
-                  >
-                    <option value="auto" class="bg-surface-900 text-surface-50">Auto (Newest)</option>
-                    <option value="curseforge" class="bg-surface-900 text-surface-50">CurseForge</option>
-                    <option value="modrinth" class="bg-surface-900 text-surface-50">Modrinth</option>
-                    <option value="github" class="bg-surface-900 text-surface-50">GitHub</option>
-                  </select>
+                    variant="pill"
+                  />
                   <button
                     type="button"
                     :disabled="isSyncingRelease"
@@ -1081,17 +1098,15 @@ onMounted(async () => {
 
             <!-- Type, Version, Release, Downloads, License -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <label class="block">
+              <div class="block">
                 <span class="mb-1.5 block text-sm font-semibold text-surface-200">Project Type</span>
-                <select
-                  v-model="projectForm.type"
-                  class="w-full rounded-2xl border border-surface-700 bg-surface-900 px-4 py-2.5 text-sm text-surface-50 outline-none focus:border-violet-800"
-                >
-                  <option v-for="opt in PROJECT_TYPE_OPTIONS" :key="opt.value" :value="opt.value">
-                    {{ opt.label }}
-                  </option>
-                </select>
-              </label>
+                <ThemedSelect
+                  :model-value="projectForm.type"
+                  :options="projectTypeSelectOptions"
+                  aria-label="Project Type"
+                  @update:model-value="projectForm.type = $event as ProjectType"
+                />
+              </div>
 
               <label class="block">
                 <span class="mb-1.5 block text-sm font-semibold text-surface-200">MC Display Version</span>
@@ -1197,26 +1212,11 @@ onMounted(async () => {
                 <span class="mb-1.5 block text-sm font-semibold text-surface-200">
                   Author (Optional)
                 </span>
-                <div class="flex items-center gap-3">
-                  <img
-                    :src="selectedProjectAuthor?.avatar ?? '/intelligence_small.webp'"
-                    :alt="selectedProjectAuthor?.name ?? 'Intelligence Team'"
-                    width="36"
-                    height="36"
-                    class="size-9 shrink-0 rounded-full bg-surface-900 object-cover ring-1 ring-surface-700"
-                    @error="handleAvatarError"
-                  />
-                  <select
-                    v-model="projectForm.authorId"
-                    aria-label="Project author"
-                    class="w-full rounded-2xl border border-surface-700 bg-surface-900 px-3.5 py-2 text-sm text-surface-50 outline-none focus:border-violet-800"
-                  >
-                    <option value="">Intelligence Team (Default)</option>
-                    <option v-for="author in authorOptions" :key="author.id" :value="author.id">
-                      {{ author.name }}
-                    </option>
-                  </select>
-                </div>
+                <ThemedSelect
+                  v-model="projectForm.authorId"
+                  :options="projectAuthorSelectOptions"
+                  aria-label="Project author"
+                />
               </div>
 
               <button
@@ -1311,14 +1311,14 @@ onMounted(async () => {
                     placeholder="Label (e.g. Modrinth)"
                     class="sm:col-span-3 rounded-2xl border border-surface-700 bg-surface-900 px-3 py-2 text-sm text-surface-50 outline-none focus:border-violet-800"
                   />
-                  <select
-                    v-model="link.platform"
-                    class="sm:col-span-3 rounded-2xl border border-surface-700 bg-surface-900 px-3 py-2 text-sm text-surface-50 outline-none focus:border-violet-800"
-                  >
-                    <option v-for="plat in linkPlatforms" :key="plat" :value="plat">
-                      {{ plat }}
-                    </option>
-                  </select>
+                  <div class="sm:col-span-3">
+                    <ThemedSelect
+                      :model-value="link.platform"
+                      :options="linkPlatformOptions"
+                      aria-label="Link platform"
+                      @update:model-value="link.platform = $event as ProjectLink['platform']"
+                    />
+                  </div>
                   <input
                     v-model="link.url"
                     type="url"
@@ -1551,27 +1551,11 @@ onMounted(async () => {
 
               <div class="md:col-span-3">
                 <span class="mb-1.5 block text-sm font-semibold text-surface-200">Author</span>
-                <div class="flex items-center gap-2.5">
-                  <img
-                    v-if="selectedPostAuthor"
-                    :src="selectedPostAuthor.avatar"
-                    :alt="selectedPostAuthor.name"
-                    width="32"
-                    height="32"
-                    class="size-8 shrink-0 rounded-full bg-surface-900 object-cover ring-1 ring-surface-700"
-                    @error="handleAvatarError"
-                  />
-                  <select
-                    v-model="postForm.authorId"
-                    aria-label="Article author"
-                    class="w-full rounded-2xl border border-surface-700 bg-surface-900 px-3 py-2 text-sm text-surface-50 outline-none focus:border-violet-800"
-                  >
-                    <option v-if="authorOptions.length === 0" value="">Current User</option>
-                    <option v-for="author in authorOptions" :key="author.id" :value="author.id">
-                      {{ author.name }}
-                    </option>
-                  </select>
-                </div>
+                <ThemedSelect
+                  v-model="postForm.authorId"
+                  :options="postAuthorSelectOptions"
+                  aria-label="Article author"
+                />
               </div>
 
               <label class="block md:col-span-3">
