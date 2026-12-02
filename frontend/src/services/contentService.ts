@@ -1,6 +1,6 @@
 import { requestBackend } from '@/scripts/data';
 import { useUserStore } from '@/stores/user';
-import { stripMarkupForWordCount } from '@/utils/markdown';
+import { stripMarkupForWordCount } from '@/utils/text';
 import type {
   AuthorUser,
   BlogPost,

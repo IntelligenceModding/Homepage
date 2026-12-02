@@ -2,9 +2,6 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { requestBackend } from '@/scripts/data';
 import { useUserStore } from '@/stores/user';
 import Homepage from '@/views/Homepage.vue';
-import Blog from '@/views/Blog.vue';
-import Team from '@/views/Team.vue';
-import Login from '@/views/Login.vue';
 
 const routes = [
   {
@@ -22,7 +19,7 @@ const routes = [
   {
     name: 'Blog',
     path: '/blog',
-    component: Blog,
+    component: () => import('@/views/Blog.vue'),
     meta: { needsAuth: false, title: 'Blog — Intelligence Modding' },
   },
   {
@@ -35,7 +32,7 @@ const routes = [
     name: 'Team',
     path: '/team',
     alias: ['/about', '/partners'],
-    component: Team,
+    component: () => import('@/views/Team.vue'),
     meta: { needsAuth: false, title: 'About Us — Intelligence Modding' },
   },
   {
@@ -73,7 +70,7 @@ const routes = [
   {
     name: 'Login',
     path: '/login',
-    component: Login,
+    component: () => import('@/views/Login.vue'),
     meta: { layout: 'empty', title: 'Sign In — Intelligence Modding' },
   },
   {

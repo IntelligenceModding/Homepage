@@ -1,0 +1,193 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Intelligence Modding Public Content API",
+    "version": "1.0.0",
+    "description": "Public read-only JSON API for browsing Intelligence Modding Minecraft projects, latest synced releases, authors, and blog articles.",
+    "contact": {
+      "name": "Intelligence Modding",
+      "email": "contact@intelligence-modding.de",
+      "url": "https://intelligence-modding.de"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://intelligence-modding.de",
+      "description": "Production server"
+    }
+  ],
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Check API health",
+        "responses": {
+          "200": {
+            "description": "API status and version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "example": "ok" },
+                    "version": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects": {
+      "get": {
+        "operationId": "listProjects",
+        "summary": "List all Minecraft projects",
+        "description": "Returns all Intelligence Modding mods, modpacks, and resource packs with supported Minecraft versions, mod loaders, author metadata, and synced latest releases.",
+        "responses": {
+          "200": {
+            "description": "Array of project records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Project" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{slug}": {
+      "get": {
+        "operationId": "getProject",
+        "summary": "Get a single project by slug or ID",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Project slug (for example, advanced-peripherals) or ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Project details including Markdown description and releases",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Project" }
+              }
+            }
+          },
+          "404": { "description": "Project not found" }
+        }
+      }
+    },
+    "/api/v1/posts": {
+      "get": {
+        "operationId": "listPosts",
+        "summary": "List all published blog posts",
+        "responses": {
+          "200": {
+            "description": "Array of blog post records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/BlogPost" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/posts/{slug}": {
+      "get": {
+        "operationId": "getPost",
+        "summary": "Get a single blog post by slug or ID",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Blog post slug or ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Blog post with full Markdown body",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BlogPost" }
+              }
+            }
+          },
+          "404": { "description": "Post not found" }
+        }
+      }
+    },
+    "/api/v1/users/authors": {
+      "get": {
+        "operationId": "listAuthors",
+        "summary": "List public author profiles",
+        "responses": {
+          "200": {
+            "description": "Array of public author profiles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Author" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Author": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "avatar": { "type": "string" }
+        }
+      },
+      "Project": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "slug": { "type": "string" },
+          "title": { "type": "string" },
+          "type": { "type": "string", "enum": ["mod", "modpack", "resource-pack"] },
+          "shortDescription": { "type": "string" },
+          "bodyMarkdown": { "type": "string" },
+          "displayVersion": { "type": "string" },
+          "minecraftVersions": { "type": "array", "items": { "type": "string" } },
+          "modLoaders": { "type": "array", "items": { "type": "string" } },
+          "author": { "$ref": "#/components/schemas/Author" }
+        }
+      },
+      "BlogPost": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "slug": { "type": "string" },
+          "title": { "type": "string" },
+          "excerpt": { "type": "string" },
+          "bodyMarkdown": { "type": "string" },
+          "publishedAt": { "type": "string", "format": "date-time" },
+          "categories": { "type": "array", "items": { "type": "string" } },
+          "author": { "$ref": "#/components/schemas/Author" }
+        }
+      }
+    }
+  }
+}

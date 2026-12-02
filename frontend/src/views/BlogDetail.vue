@@ -47,8 +47,8 @@ function handleToggleLike(): void {
 
 function handleAvatarError(event: Event): void {
   const img = event.target as HTMLImageElement | null;
-  if (img && !img.src.endsWith('/profile.png')) {
-    img.src = '/profile.png';
+  if (img && !img.src.endsWith('/intelligence_small.webp')) {
+    img.src = '/intelligence_small.webp';
   }
 }
 

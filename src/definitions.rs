@@ -25,16 +25,16 @@ pub fn hash_password(plain: &str) -> Result<String, String> {
 }
 
 pub fn verify_password(stored: &str, candidate: &str) -> bool {
-    if stored.starts_with("$argon2") {
-        if let Ok(parsed) = PasswordHash::new(stored) {
-            return Argon2::default()
-                .verify_password(candidate.as_bytes(), &parsed)
-                .is_ok();
-        }
+    if !stored.starts_with("$argon2") {
         return false;
     }
-    // Legacy plaintext fallback for existing dev records
-    stored == candidate
+    PasswordHash::new(stored)
+        .map(|parsed| {
+            Argon2::default()
+                .verify_password(candidate.as_bytes(), &parsed)
+                .is_ok()
+        })
+        .unwrap_or(false)
 }
 
 pub fn slugify(input: &str) -> String {
@@ -61,7 +61,9 @@ pub fn today_iso() -> String {
     chrono::Utc::now().format("%Y-%m-%d").to_string()
 }
 
-pub const DEFAULT_AVATAR: &str = "/profile.png";
+pub const DEFAULT_AVATAR: &str = "/intelligence_small.webp";
+pub const TEAM_AUTHOR_NAME: &str = "Intelligence Team";
+pub const TEAM_AUTHOR_AVATAR: &str = "/intelligence_small.webp";
 
 pub fn normalize_avatar_url(raw: Option<&str>) -> Option<String> {
     raw.map(str::trim)
@@ -124,6 +126,16 @@ pub struct AuthorUser {
     pub id: String,
     pub name: String,
     pub avatar: String,
+}
+
+impl AuthorUser {
+    pub fn team_placeholder() -> Self {
+        Self {
+            id: String::new(),
+            name: TEAM_AUTHOR_NAME.to_string(),
+            avatar: TEAM_AUTHOR_AVATAR.to_string(),
+        }
+    }
 }
 
 impl From<&User> for AuthorUser {
@@ -280,8 +292,7 @@ pub struct ProjectResponse {
     pub latest_release: Option<LatestRelease>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub author_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub author: Option<AuthorUser>,
+    pub author: AuthorUser,
     pub featured: bool,
     pub sort_order: i32,
 }
@@ -296,15 +307,19 @@ impl ProjectResponse {
         let has_curseforge_token = clean_tok.is_some();
         let curseforge_token_hint = clean_tok.map(crate::sync::mask_token);
 
-        let author = r
+        let resolved_user = r
             .author_id
             .as_deref()
-            .and_then(|key| resolve_user_by_key(users, key))
-            .map(AuthorUser::from);
-        let author_id = author
-            .as_ref()
-            .map(|a| a.id.clone())
-            .or_else(|| r.author_id.filter(|s| !s.trim().is_empty()));
+            .and_then(|key| resolve_user_by_key(users, key));
+        let (author_id, author) = if let Some(user) = resolved_user {
+            let author_user = AuthorUser::from(user);
+            (Some(author_user.id.clone()), author_user)
+        } else {
+            (
+                r.author_id.filter(|s| !s.trim().is_empty()),
+                AuthorUser::team_placeholder(),
+            )
+        };
 
         Self {
             id: record_id_key_to_string(&r.id.key),
@@ -380,7 +395,7 @@ fn default_project_type() -> String {
 }
 
 fn default_project_icon() -> String {
-    "/BH_INH_Logo_2.png".to_string()
+    "/intelligence_small.webp".to_string()
 }
 
 fn default_downloads() -> String {
@@ -578,11 +593,7 @@ impl BlogPostResponse {
         } else {
             (
                 r.author_id.filter(|s| !s.trim().is_empty()),
-                AuthorUser {
-                    id: String::new(),
-                    name: "Intelligence Team".to_string(),
-                    avatar: DEFAULT_AVATAR.to_string(),
-                },
+                AuthorUser::team_placeholder(),
             )
         };
 
@@ -699,6 +710,7 @@ mod tests {
         assert!(hashed.starts_with("$argon2"));
         assert!(verify_password(&hashed, "super-secret-pass"));
         assert!(!verify_password(&hashed, "wrong-pass"));
+        assert!(!verify_password("super-secret-pass", "super-secret-pass"));
     }
 
     #[test]

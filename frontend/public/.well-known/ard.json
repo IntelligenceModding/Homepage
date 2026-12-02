@@ -1,0 +1,31 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "Intelligence Modding",
+    "identifier": "did:web:intelligence-modding.de",
+    "documentationUrl": "https://intelligence-modding.de/llms.txt",
+    "logoUrl": "https://intelligence-modding.de/intelligence_small.webp"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:intelligence-modding.de:skill:content-api",
+      "displayName": "Intelligence Modding Content Skill",
+      "type": "text/markdown; profile=\"urn:air:agent-skills\"",
+      "url": "https://intelligence-modding.de/agent-skill.md",
+      "description": "Agent skill for browsing Intelligence Modding Minecraft projects, synced releases, authors, and blog articles via the public read-only JSON API.",
+      "version": "1.0.0",
+      "tags": [
+        "minecraft",
+        "mods",
+        "projects",
+        "blog",
+        "rest-api"
+      ],
+      "representativeQueries": [
+        "list all Intelligence Modding Minecraft mods and supported versions",
+        "get details and latest release for Advanced Peripherals",
+        "read recent Intelligence Modding blog posts and dev updates"
+      ]
+    }
+  ]
+}

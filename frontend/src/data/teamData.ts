@@ -7,7 +7,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     handle: '@SirEndii',
     role: 'Mod Developer & Pixel Art',
     bio: 'Just a hobby software engineer living in Germany. Creator of Advanced Peripherals.',
-    avatar: '/profile.png',
+    avatar: 'https://avatars.githubusercontent.com/u/67484093?s=256',
     avatarFit: 'contain',
     socials: {
       github: 'https://github.com/SirEndii',
@@ -21,7 +21,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     handle: '@UnhappyCodings',
     role: 'Mod Developer',
     bio: 'Hobby developer from Germany, mostly working on Java Minecraft mods and QOL projects like Thorium Reactors and Intelligence: Quarry.',
-    avatar: '/assets/team-unhappycodings.png',
+    avatar: 'https://avatars.githubusercontent.com/u/49205934?s=256',
     avatarFit: 'cover',
     socials: {
       github: 'https://github.com/UnhappyCodings',
@@ -36,7 +36,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     handle: '@DoomedArtemis',
     role: 'Mod Developer & Social Media',
     bio: 'Software engineering student and Java Minecraft mod developer from Germany focusing on NeoForge & Fabric mods for building, nature, world generation, movement, and client-side utility.',
-    avatar: '/assets/team-doomedartemis.png',
+    avatar: 'https://avatars.githubusercontent.com/u/98607053?s=256',
     avatarFit: 'cover',
     socials: {
       github: 'https://github.com/DoomedArtemis',
@@ -80,7 +80,7 @@ export const PARTNERS: Partner[] = [
     extraLinks: [
       { label: 'Discord', url: 'https://discord.gg/myftb' },
     ],
-    logoImage: '/assets/partner-myftb.png',
+    logoImage: '/assets/partner-myftb.webp',
     logoText: 'MYFTB',
     tagline: 'Largest German Modded Minecraft Network',
   },

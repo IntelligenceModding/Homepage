@@ -16,8 +16,11 @@ const isPrivacy = computed(() => route.meta.legalType === 'privacy');
     <header class="relative flex min-h-36 w-full flex-col justify-center overflow-hidden">
       <img
         src="/background.webp"
+        srcset="/background.webp 1920w, /background-4k.webp 3840w"
+        sizes="100vw"
         alt=""
         aria-hidden="true"
+        decoding="async"
         class="absolute inset-0 size-full object-cover object-center"
       />
       <div class="absolute inset-0 bg-surface-800/60" aria-hidden="true" />

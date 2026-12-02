@@ -154,9 +154,8 @@ async fn projects_get(
             if let Some(ref author_filter) = query.author {
                 let needle_author = author_filter.trim();
                 if !needle_author.is_empty() {
-                    let matches_author = p.author.as_ref().is_some_and(|a| {
-                        a.id == needle_author || a.name.eq_ignore_ascii_case(needle_author)
-                    });
+                    let matches_author = (!p.author.id.is_empty() && p.author.id == needle_author)
+                        || p.author.name.eq_ignore_ascii_case(needle_author);
                     if !matches_author {
                         return false;
                     }
@@ -164,10 +163,7 @@ async fn projects_get(
             }
             if let Some(ref q) = needle {
                 if !q.is_empty() {
-                    let matches_author = p
-                        .author
-                        .as_ref()
-                        .is_some_and(|a| a.name.to_lowercase().contains(q));
+                    let matches_author = p.author.name.to_lowercase().contains(q);
                     let matches = p.title.to_lowercase().contains(q)
                         || p.short_description.to_lowercase().contains(q)
                         || p.slug.to_lowercase().contains(q)
@@ -183,27 +179,21 @@ async fn projects_get(
 
     match query.sort.as_deref().map(str::trim) {
         Some("author" | "author_asc") => {
-            filtered.sort_by(|a, b| match (&a.author, &b.author) {
-                (Some(la), Some(lb)) => la
+            filtered.sort_by(|a, b| {
+                a.author
                     .name
                     .to_lowercase()
-                    .cmp(&lb.name.to_lowercase())
-                    .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase())),
-                (Some(_), None) => std::cmp::Ordering::Less,
-                (None, Some(_)) => std::cmp::Ordering::Greater,
-                (None, None) => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
+                    .cmp(&b.author.name.to_lowercase())
+                    .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
             });
         }
         Some("author_desc") => {
-            filtered.sort_by(|a, b| match (&a.author, &b.author) {
-                (Some(la), Some(lb)) => lb
+            filtered.sort_by(|a, b| {
+                b.author
                     .name
                     .to_lowercase()
-                    .cmp(&la.name.to_lowercase())
-                    .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase())),
-                (Some(_), None) => std::cmp::Ordering::Less,
-                (None, Some(_)) => std::cmp::Ordering::Greater,
-                (None, None) => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
+                    .cmp(&a.author.name.to_lowercase())
+                    .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
             });
         }
         Some("updated") => {

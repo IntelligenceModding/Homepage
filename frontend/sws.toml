@@ -7,7 +7,7 @@ compression = true
 cache-control-headers = true
 security-headers = true
 health = true
-ignore-hidden-files = true
+ignore-hidden-files = false
 disable-symlinks = true
 log-level = "warn"
 
@@ -20,7 +20,7 @@ Referrer-Policy = "strict-origin-when-cross-origin"
 [[advanced.headers]]
 source = "/**/*.{png,jpg,jpeg,webp,gif,svg,ico,woff2}"
 [advanced.headers.headers]
-Cache-Control = "public, max-age=604800"
+Cache-Control = "public, max-age=31536000"
 
 [[advanced.headers]]
 source = "/assets/*"

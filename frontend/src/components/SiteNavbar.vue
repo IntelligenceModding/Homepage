@@ -57,10 +57,11 @@ watch(
         class="group flex items-center gap-5 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-800"
       >
         <img
-          src="/BH_INH_Logo_2.png"
+          src="/intelligence_small.webp"
           alt="Intelligence Modding Logo"
           width="72"
           height="72"
+          decoding="async"
           class="size-14 sm:size-18 shrink-0 rounded-2xl object-cover transition-transform duration-200 group-hover:scale-105"
         />
         <span class="text-xl sm:text-2xl font-semibold tracking-tight text-surface-50 drop-shadow-sm">
@@ -87,10 +88,9 @@ watch(
           v-if="userStore.isLoggedIn"
           type="button"
           class="inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-xl leading-none font-normal text-surface-50 transition-all duration-150 hover:text-surface-200 cursor-pointer"
-          aria-label="Sign out"
           @click="handleLogout"
         >
-          <i class="pi pi-sign-out text-base" />
+          <i class="pi pi-sign-out text-base" aria-hidden="true" />
           <span>Logout</span>
         </button>
       </div>

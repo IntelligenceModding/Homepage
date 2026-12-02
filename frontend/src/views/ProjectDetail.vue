@@ -38,8 +38,8 @@ async function loadProject(slug: string): Promise<void> {
 
 function handleAvatarError(event: Event): void {
   const img = event.target as HTMLImageElement | null;
-  if (img && !img.src.endsWith('/profile.png')) {
-    img.src = '/profile.png';
+  if (img && !img.src.endsWith('/intelligence_small.webp')) {
+    img.src = '/intelligence_small.webp';
   }
 }
 
@@ -63,8 +63,11 @@ watch(
     <header class="relative flex min-h-36 w-full flex-col justify-center overflow-hidden">
       <img
         src="/background.webp"
+        srcset="/background.webp 1920w, /background-4k.webp 3840w"
+        sizes="100vw"
         alt=""
         aria-hidden="true"
+        decoding="async"
         class="absolute inset-0 size-full object-cover object-center"
       />
       <div class="absolute inset-0 bg-surface-800/60" aria-hidden="true"/>
@@ -150,18 +153,18 @@ watch(
               Details
             </p>
             <dl class="mt-3 space-y-2 text-sm">
-              <div v-if="project.author" class="flex items-center justify-between gap-3">
+              <div class="flex items-center justify-between gap-3">
                 <dt class="text-surface-400">Author</dt>
                 <dd class="flex items-center gap-2 font-medium text-surface-100">
                   <img
-                    :src="project.author.avatar"
-                    :alt="project.author.name"
+                    :src="project.author?.avatar ?? '/intelligence_small.webp'"
+                    :alt="project.author?.name ?? 'Intelligence Team'"
                     width="20"
                     height="20"
                     class="size-5 shrink-0 rounded-full bg-surface-700 object-cover"
                     @error="handleAvatarError"
                   />
-                  <span>{{ project.author.name }}</span>
+                  <span>{{ project.author?.name ?? 'Intelligence Team' }}</span>
                 </dd>
               </div>
               <div class="flex items-center justify-between gap-3">

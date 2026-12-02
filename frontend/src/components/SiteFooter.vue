@@ -29,7 +29,6 @@ for (let r = 0; r < rows; r++) {
 const footerNav = {
   main: [
     { name: 'About', href: '/about' },
-    { name: 'Accessibility', href: '/accessibility' },
     { name: 'Partners', href: '/partners' },
   ],
   legal: [
@@ -87,10 +86,12 @@ const footerNav = {
       <div class="flex max-w-xs flex-col items-start">
         <router-link to="/" class="inline-block">
           <img
-            src="/BH_INH_Logo_2.png"
+            src="/intelligence_small.webp"
             alt="Intelligence Modding Logo"
             width="128"
             height="128"
+            loading="lazy"
+            decoding="async"
             class="size-26 md:size-32 rounded-2xl object-cover opacity-90"
           />
         </router-link>

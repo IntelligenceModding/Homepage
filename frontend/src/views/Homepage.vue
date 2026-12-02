@@ -6,6 +6,7 @@ import FilterPill from '@/components/FilterPill.vue';
 import ProjectCard from '@/components/ProjectCard.vue';
 import { PROJECT_FILTER_GROUPS, PROJECT_TYPE_OPTIONS } from '@/data/catalogConstants';
 import { fetchProjects } from '@/services/contentService';
+import { sizedAvatarUrl } from '@/utils/text';
 import type { AuthorUser, FilterGroup, Project, ProjectType } from '@/types/models';
 
 defineOptions({ name: 'HomePage' });
@@ -42,11 +43,22 @@ function toggleType(type: ProjectType): void {
   }
 }
 
+const TEAM_AUTHOR: AuthorUser = {
+  id: '',
+  name: 'Intelligence Team',
+  avatar: '/intelligence_small.webp',
+};
+
+function getProjectAuthor(project: Project): AuthorUser {
+  return project.author ?? TEAM_AUTHOR;
+}
+
 const availableAuthors = computed<AuthorUser[]>(() => {
   const byName = new Map<string, AuthorUser>();
   for (const project of projects.value) {
-    if (project.author?.name && !byName.has(project.author.name)) {
-      byName.set(project.author.name, project.author);
+    const author = getProjectAuthor(project);
+    if (!byName.has(author.name)) {
+      byName.set(author.name, author);
     }
   }
   return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
@@ -55,15 +67,15 @@ const availableAuthors = computed<AuthorUser[]>(() => {
 const authorAvatarByName = computed(() => {
   const map = new Map<string, string>();
   for (const author of availableAuthors.value) {
-    map.set(author.name, author.avatar);
+    map.set(author.name, sizedAvatarUrl(author.avatar, 36));
   }
   return map;
 });
 
 function handleAvatarError(event: Event): void {
   const img = event.target as HTMLImageElement | null;
-  if (img && !img.src.endsWith('/profile.png')) {
-    img.src = '/profile.png';
+  if (img && !img.src.endsWith('/intelligence_small.webp')) {
+    img.src = '/intelligence_small.webp';
   }
 }
 
@@ -85,7 +97,7 @@ const hasActiveSidebarFilters = computed(
   () =>
     selectedFilters.minecraftVersions.length > 0 ||
     selectedFilters.modLoaders.length > 0 ||
-    selectedFilters.authors.length > 0.
+    selectedFilters.authors.length > 0,
 );
 
 const hasAnyActiveFilter = computed(
@@ -125,7 +137,7 @@ const filteredProjects = computed(() => {
     }
 
     if (selectedFilters.authors.length > 0) {
-      if (!project.author || !selectedFilters.authors.includes(project.author.name)) {
+      if (!selectedFilters.authors.includes(getProjectAuthor(project).name)) {
         return false;
       }
     }
@@ -141,8 +153,12 @@ const filteredProjects = computed(() => {
     <header class="relative flex min-h-130 lg:h-192 w-full flex-col overflow-hidden">
       <img
         src="/background.webp"
+        srcset="/background.webp 1920w, /background-4k.webp 3840w"
+        sizes="100vw"
         alt=""
         aria-hidden="true"
+        fetchpriority="high"
+        decoding="async"
         class="absolute inset-0 size-full object-cover object-center"
       />
       <div
@@ -229,6 +245,8 @@ const filteredProjects = computed(() => {
                   :alt="option"
                   width="18"
                   height="18"
+                  loading="lazy"
+                  decoding="async"
                   class="size-4.5 shrink-0 rounded-full bg-surface-700 object-cover"
                   @error="handleAvatarError"
                 />

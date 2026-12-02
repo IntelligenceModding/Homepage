@@ -303,14 +303,7 @@ export function renderMarkdownHtml(source: string): string {
   }
 }
 
-export function stripMarkupForWordCount(source: string): string {
-  return source
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&[a-z#0-9]+;/gi, ' ')
-    .trim();
-}
+export { stripMarkupForWordCount } from '@/utils/text';
 
 export interface HtmlImageConfig {
   src: string;

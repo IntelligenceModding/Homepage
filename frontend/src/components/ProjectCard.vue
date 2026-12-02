@@ -1,14 +1,24 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { Project } from '@/types/models';
+import { sizedAvatarUrl } from '@/utils/text';
 
-defineProps<{
+const TEAM_AUTHOR = {
+  name: 'Intelligence Team',
+  avatar: '/intelligence_small.webp',
+};
+
+const props = defineProps<{
   project: Project;
 }>();
 
+const displayAuthor = computed(() => props.project.author ?? TEAM_AUTHOR);
+const displayAuthorAvatar = computed(() => sizedAvatarUrl(displayAuthor.value.avatar, 36));
+
 function handleAvatarError(event: Event): void {
   const img = event.target as HTMLImageElement | null;
-  if (img && !img.src.endsWith('/profile.png')) {
-    img.src = '/profile.png';
+  if (img && !img.src.endsWith('/intelligence_small.webp')) {
+    img.src = '/intelligence_small.webp';
   }
 }
 </script>
@@ -24,6 +34,8 @@ function handleAvatarError(event: Event): void {
       :alt="project.title"
       width="88"
       height="88"
+      loading="lazy"
+      decoding="async"
       class="size-18 sm:size-22 shrink-0 rounded-2xl object-cover drop-shadow-lg drop-shadow-black/35"
     />
 
@@ -62,16 +74,18 @@ function handleAvatarError(event: Event): void {
             Modloader: {{ project.modLoaders.join(', ') }}
           </span>
         </template>
-        <span v-if="project.author" class="inline-flex items-center gap-2 text-surface-300">
+        <span class="inline-flex items-center gap-2 text-surface-300">
           <img
-            :src="project.author.avatar"
-            :alt="project.author.name"
+            :src="displayAuthorAvatar"
+            :alt="displayAuthor.name"
             width="18"
             height="18"
+            loading="lazy"
+            decoding="async"
             class="size-4.5 shrink-0 rounded-full bg-surface-700 object-cover"
             @error="handleAvatarError"
           />
-          <span>{{ project.author.name }}</span>
+          <span>{{ displayAuthor.name }}</span>
         </span>
       </div>
     </div>
@@ -80,6 +94,8 @@ function handleAvatarError(event: Event): void {
     <img
       src="/assets/icon-chevron-right.svg"
       alt=""
+      width="21"
+      height="26"
       aria-hidden="true"
       class="shrink-0 opacity-90 transition-transform duration-200 group-hover:translate-x-1 group-hover:opacity-100"
     />

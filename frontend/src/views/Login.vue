@@ -57,10 +57,11 @@ async function login(): Promise<void> {
     >
       <router-link to="/" class="inline-flex flex-col items-center gap-4">
         <img
-          src="/BH_INH_Logo_2.png"
+          src="/intelligence_small.webp"
           alt="Intelligence Modding Logo"
           width="72"
           height="72"
+          decoding="async"
           class="size-18 rounded-2xl object-cover"
         />
         <span class="text-3xl font-semibold tracking-tight text-surface-50">

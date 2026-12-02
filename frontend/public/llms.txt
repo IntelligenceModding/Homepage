@@ -1,0 +1,28 @@
+# Intelligence Modding
+
+> Intelligence Modding is a Minecraft modding team creating open-source mods, modpacks, and resource packs — including Advanced Peripherals, Thorium Reactors, and Intelligence: Quarry — along with a development blog.
+
+Intelligence Modding publishes Minecraft projects for NeoForge, Forge, and Fabric, with live release metadata synchronized from Modrinth, CurseForge, and GitHub.
+
+## Pages
+
+- [Projects](https://intelligence-modding.de/): Browse and filter all Intelligence Modding Minecraft mods, modpacks, and resource packs by category, Minecraft version, mod loader, and author.
+- [Blog](https://intelligence-modding.de/blog): Development updates, release notes, technical deep dives, and team announcements.
+- [Team & Partners](https://intelligence-modding.de/team): Meet the Intelligence Modding developers and community partners.
+
+## Public API
+
+- [OpenAPI Specification](https://intelligence-modding.de/openapi.json): Machine-readable OpenAPI 3.1 schema for the public read-only JSON API.
+- [Projects API](https://intelligence-modding.de/api/v1/projects): JSON list of published projects with descriptions, supported Minecraft versions, mod loaders, authors, and latest releases.
+- [Blog Posts API](https://intelligence-modding.de/api/v1/posts): JSON list of published blog articles with Markdown bodies, authors, categories, and timestamps.
+- [Authors API](https://intelligence-modding.de/api/v1/users/authors): Public author profiles for projects and blog articles.
+- [Health Check](https://intelligence-modding.de/api/v1/health): API availability status and version.
+
+## Optional
+
+- [Agent Skill](https://intelligence-modding.de/agent-skill.md): Instructions for AI agents interacting with the Intelligence Modding public API.
+- [Agent Resource Discovery Manifest](https://intelligence-modding.de/.well-known/ard.json): Machine-readable Agentic Resource Discovery (ARD) catalog manifest.
+- [GitHub Organization](https://github.com/IntelligenceModding): Source code repositories and issue trackers.
+- [Modrinth Organization](https://modrinth.com/organization/intelligence): Official mod downloads on Modrinth.
+- [Imprint](https://intelligence-modding.de/imprint): Legal notice and contact details.
+- [Privacy Policy](https://intelligence-modding.de/privacy): Privacy and data handling policy.

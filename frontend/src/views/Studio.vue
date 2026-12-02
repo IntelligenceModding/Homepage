@@ -93,7 +93,7 @@ const projectForm = reactive({
   minecraftVersions: ['1.21'] as string[],
   displayVersion: '1.21.1',
   modLoaders: ['NeoForge'] as ModLoader[],
-  icon: '/BH_INH_Logo_2.png',
+  icon: '/intelligence_small.webp',
   downloads: '0',
   latestVersion: 'v1.0.0',
   createdAt: new Date().toISOString().slice(0, 10),
@@ -134,7 +134,7 @@ const authorOptions = computed<AuthorUser[]>(() => {
     map.set(userStore.user.id, {
       id: userStore.user.id,
       name: userStore.user.name,
-      avatar: userStore.user.avatar || '/profile.png',
+      avatar: userStore.user.avatar || '/intelligence_small.webp',
     });
   }
   for (const project of projects.value) {
@@ -160,8 +160,8 @@ const selectedPostAuthor = computed<AuthorUser | undefined>(() =>
 
 function handleAvatarError(event: Event): void {
   const img = event.target as HTMLImageElement | null;
-  if (img && !img.src.endsWith('/profile.png')) {
-    img.src = '/profile.png';
+  if (img && !img.src.endsWith('/intelligence_small.webp')) {
+    img.src = '/intelligence_small.webp';
   }
 }
 
@@ -212,7 +212,7 @@ function resetProjectForm(): void {
   projectForm.minecraftVersions = ['1.21'];
   projectForm.displayVersion = '1.21.1';
   projectForm.modLoaders = ['NeoForge'];
-  projectForm.icon = '/BH_INH_Logo_2.png';
+  projectForm.icon = '/intelligence_small.webp';
   projectForm.downloads = '0';
   projectForm.latestVersion = 'v1.0.0';
   projectForm.createdAt = new Date().toISOString().slice(0, 10);
@@ -431,7 +431,7 @@ async function handleSave(): Promise<void> {
           minecraftVersions: [...projectForm.minecraftVersions],
           displayVersion: projectForm.displayVersion.trim(),
           modLoaders: projectForm.type === 'resource-pack' ? [] : [...projectForm.modLoaders],
-          icon: projectForm.icon.trim() || '/BH_INH_Logo_2.png',
+          icon: projectForm.icon.trim() || '/intelligence_small.webp',
           downloads: projectForm.downloads.trim() || '0',
           latestVersion: projectForm.latestVersion.trim() || 'v1.0.0',
           createdAt: projectForm.createdAt || undefined,
@@ -536,7 +536,9 @@ async function handleSaveProjectAuthor(): Promise<void> {
     toast.add({
       severity: 'success',
       summary: 'Author updated',
-      detail: updated.author ? `Author set to ${updated.author.name}.` : 'Project author cleared.',
+      detail: updated.authorId && updated.author
+        ? `Author set to ${updated.author.name}.`
+        : 'Author set to Intelligence Team.',
       life: 2500,
     });
   } catch (err) {
@@ -764,8 +766,11 @@ onMounted(async () => {
     <header class="relative flex min-h-36 w-full flex-col justify-center overflow-hidden">
       <img
         src="/background.webp"
+        srcset="/background.webp 1920w, /background-4k.webp 3840w"
+        sizes="100vw"
         alt=""
         aria-hidden="true"
+        decoding="async"
         class="absolute inset-0 size-full object-cover object-center"
       />
       <div class="absolute inset-0 bg-surface-800/70" aria-hidden="true" />
@@ -1123,7 +1128,7 @@ onMounted(async () => {
             <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
               <div class="flex items-center gap-4 md:col-span-5">
                 <img
-                  :src="projectForm.icon || '/BH_INH_Logo_2.png'"
+                  :src="projectForm.icon || '/intelligence_small.webp'"
                   alt="Project icon preview"
                   width="64"
                   height="64"
@@ -1194,9 +1199,8 @@ onMounted(async () => {
                 </span>
                 <div class="flex items-center gap-3">
                   <img
-                    v-if="selectedProjectAuthor"
-                    :src="selectedProjectAuthor.avatar"
-                    :alt="selectedProjectAuthor.name"
+                    :src="selectedProjectAuthor?.avatar ?? '/intelligence_small.webp'"
+                    :alt="selectedProjectAuthor?.name ?? 'Intelligence Team'"
                     width="36"
                     height="36"
                     class="size-9 shrink-0 rounded-full bg-surface-900 object-cover ring-1 ring-surface-700"
@@ -1207,7 +1211,7 @@ onMounted(async () => {
                     aria-label="Project author"
                     class="w-full rounded-2xl border border-surface-700 bg-surface-900 px-3.5 py-2 text-sm text-surface-50 outline-none focus:border-violet-800"
                   >
-                    <option value="">None</option>
+                    <option value="">Intelligence Team (Default)</option>
                     <option v-for="author in authorOptions" :key="author.id" :value="author.id">
                       {{ author.name }}
                     </option>
