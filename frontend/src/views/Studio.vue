@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { useToast } from 'primevue/usetoast';
+import {computed, onMounted, reactive, ref, watch} from 'vue';
+import {useRoute, useRouter} from 'vue-router';
+import {useToast} from 'primevue/usetoast';
 import SiteNavbar from '@/components/SiteNavbar.vue';
 import MarkdownEditor from '@/components/MarkdownEditor.vue';
-import ThemedSelect, { type SelectOption } from '@/components/ThemedSelect.vue';
+import ThemedSelect, {type SelectOption} from '@/components/ThemedSelect.vue';
 import {
   BLOG_CATEGORIES,
-  PROJECT_FILTER_GROUPS,
+  MC_VERSIONS,
+  MOD_LOADERS,
   PROJECT_TYPE_OPTIONS,
 } from '@/data/catalogConstants';
-import { sizedAvatarUrl } from '@/utils/text';
+import {computeDisplayVersion, formatMcVersionTags} from '@/utils/mcVersions';
+import {sizedAvatarUrl} from '@/utils/text';
 import {
   blogPostToMarkdown,
   deleteBlogPost,
@@ -27,7 +29,7 @@ import {
   updateProjectAuthor,
   uploadMediaFile,
 } from '@/services/contentService';
-import { useUserStore } from '@/stores/user';
+import {useUserStore} from '@/stores/user';
 import type {
   AuthorUser,
   BlogCategory,
@@ -40,7 +42,7 @@ import type {
   SyncSource,
 } from '@/types/models';
 
-defineOptions({ name: 'ContentStudioPage' });
+defineOptions({name: 'ContentStudioPage'});
 
 const route = useRoute();
 const router = useRouter();
@@ -67,29 +69,59 @@ const editingProjectSlug = ref<string | null>(null);
 const editingPostSlug = ref<string | null>(null);
 const slugTouched = ref(false);
 
-const mcVersions = PROJECT_FILTER_GROUPS[0]?.options ?? ['1.21', '1.20', '1.19', '1.18'];
-const modLoaders = (PROJECT_FILTER_GROUPS[1]?.options ?? [
-  'Fabric',
-  'Forge',
-  'NeoForge',
-  'Quilt',
-]) as ModLoader[];
+const mcVersionPresets: string[] = MC_VERSIONS.filter((v) => v.includes('.')).map((v) =>
+  v.startsWith('1.') || v === '26.1' ? `${v}.x` : v,
+);
+const modLoaders = MOD_LOADERS;
+const customMcVersionInput = ref('');
+
+function addCustomMcVersions(): void {
+  const entries = customMcVersionInput.value
+    .split(/[,;\n]+/)
+    .map((s) => s.trim().replace(/\s*-\s*/g, '-'))
+    .filter(Boolean);
+  if (entries.length === 0) return;
+
+  projectForm.minecraftVersions = formatMcVersionTags([
+    ...projectForm.minecraftVersions,
+    ...entries,
+  ]);
+  customMcVersionInput.value = '';
+  const computedDisplay = computeDisplayVersion(projectForm.minecraftVersions);
+  if (computedDisplay && !projectForm.displayVersion.trim()) {
+    projectForm.displayVersion = computedDisplay;
+  }
+}
+
+function toggleMcVersionTag(tag: string): void {
+  const idx = projectForm.minecraftVersions.indexOf(tag);
+  if (idx !== -1) {
+    projectForm.minecraftVersions.splice(idx, 1);
+  } else {
+    projectForm.minecraftVersions = formatMcVersionTags([...projectForm.minecraftVersions, tag]);
+  }
+}
+
+function removeMcVersionTag(tag: string): void {
+  projectForm.minecraftVersions = projectForm.minecraftVersions.filter((v) => v !== tag);
+}
+
 const syncSourceOptions: SelectOption[] = [
-  { value: 'auto', label: 'Auto (Newest)' },
-  { value: 'curseforge', label: 'CurseForge' },
-  { value: 'modrinth', label: 'Modrinth' },
-  { value: 'github', label: 'GitHub' },
+  {value: 'auto', label: 'Auto (Newest)'},
+  {value: 'curseforge', label: 'CurseForge'},
+  {value: 'modrinth', label: 'Modrinth'},
+  {value: 'github', label: 'GitHub'},
 ];
 const projectTypeSelectOptions: SelectOption[] = PROJECT_TYPE_OPTIONS.map((opt) => ({
   value: opt.value,
   label: opt.label,
 }));
 const linkPlatformOptions: SelectOption[] = [
-  { value: 'curseforge', label: 'CurseForge' },
-  { value: 'modrinth', label: 'Modrinth' },
-  { value: 'github', label: 'GitHub' },
-  { value: 'wiki', label: 'Wiki' },
-  { value: 'website', label: 'Website' },
+  {value: 'curseforge', label: 'CurseForge'},
+  {value: 'modrinth', label: 'Modrinth'},
+  {value: 'github', label: 'GitHub'},
+  {value: 'wiki', label: 'Wiki'},
+  {value: 'website', label: 'Website'},
 ];
 
 const iconUploadRef = ref<HTMLInputElement | null>(null);
@@ -113,7 +145,7 @@ const projectForm = reactive({
   license: 'MIT',
   featured: false,
   sortOrder: 100,
-  links: [{ label: 'Modrinth', url: '', platform: 'modrinth' }] as ProjectLink[],
+  links: [{label: 'Modrinth', url: '', platform: 'modrinth'}] as ProjectLink[],
   curseforgeToken: '',
   hasCurseforgeToken: false,
   curseforgeTokenHint: undefined as string | undefined,
@@ -177,7 +209,7 @@ const projectAuthorSelectOptions = computed<SelectOption[]>(() => [
 
 const postAuthorSelectOptions = computed<SelectOption[]>(() => {
   if (authorOptions.value.length === 0) {
-    return [{ value: '', label: 'Current User', avatar: '/intelligence_small.webp' }];
+    return [{value: '', label: 'Current User', avatar: '/intelligence_small.webp'}];
   }
   return authorOptions.value.map((author) => ({
     value: author.id,
@@ -241,7 +273,7 @@ function resetProjectForm(): void {
   projectForm.license = 'MIT';
   projectForm.featured = false;
   projectForm.sortOrder = projects.value.length + 1;
-  projectForm.links = [{ label: 'Modrinth', url: '', platform: 'modrinth' }];
+  projectForm.links = [{label: 'Modrinth', url: '', platform: 'modrinth'}];
   projectForm.curseforgeToken = '';
   projectForm.hasCurseforgeToken = false;
   projectForm.curseforgeTokenHint = undefined;
@@ -272,13 +304,13 @@ function loadProjectIntoForm(project: Project): void {
   projectForm.sortOrder = project.sortOrder ?? 100;
   projectForm.links =
     project.links.length > 0
-      ? project.links.map((l) => ({ ...l }))
-      : [{ label: 'Modrinth', url: '', platform: 'modrinth' }];
+      ? project.links.map((l) => ({...l}))
+      : [{label: 'Modrinth', url: '', platform: 'modrinth'}];
   projectForm.curseforgeToken = '';
   projectForm.hasCurseforgeToken = Boolean(project.hasCurseforgeToken);
   projectForm.curseforgeTokenHint = project.curseforgeTokenHint;
   projectForm.clearCurseforgeToken = false;
-  projectForm.latestRelease = project.latestRelease ? { ...project.latestRelease } : undefined;
+  projectForm.latestRelease = project.latestRelease ? {...project.latestRelease} : undefined;
   projectForm.authorId = project.authorId ?? project.author?.id ?? '';
 }
 
@@ -325,7 +357,7 @@ function toggleArrayValue<T>(list: T[], value: T): void {
 }
 
 function addLinkRow(): void {
-  projectForm.links.push({ label: '', url: '', platform: 'github' });
+  projectForm.links.push({label: '', url: '', platform: 'github'});
 }
 
 function removeLinkRow(index: number): void {
@@ -339,34 +371,34 @@ function selectTab(tab: 'projects' | 'posts'): void {
     if (projects.value.length > 0 && !editingProjectSlug.value && !projectForm.title) {
       loadProjectIntoForm(projects.value[0]!);
     }
-    void router.replace({ path: '/studio/projects' });
+    void router.replace({path: '/studio/projects'});
   } else {
     if (posts.value.length > 0 && !editingPostSlug.value && !postForm.title) {
       loadPostIntoForm(posts.value[0]!);
     }
-    void router.replace({ path: '/studio/posts' });
+    void router.replace({path: '/studio/posts'});
   }
 }
 
 function selectProject(project: Project): void {
   activeTab.value = 'projects';
   loadProjectIntoForm(project);
-  void router.replace({ path: `/studio/projects/${project.slug}` });
+  void router.replace({path: `/studio/projects/${project.slug}`});
 }
 
 function selectPost(post: BlogPost): void {
   activeTab.value = 'posts';
   loadPostIntoForm(post);
-  void router.replace({ path: `/studio/posts/${post.slug}` });
+  void router.replace({path: `/studio/posts/${post.slug}`});
 }
 
 function startNewItem(): void {
   if (activeTab.value === 'projects') {
     resetProjectForm();
-    void router.replace({ path: '/studio/projects/new' });
+    void router.replace({path: '/studio/projects/new'});
   } else {
     resetPostForm();
-    void router.replace({ path: '/studio/posts/new' });
+    void router.replace({path: '/studio/posts/new'});
   }
 }
 
@@ -442,6 +474,11 @@ async function handleSave(): Promise<void> {
           ? trimmedCfToken
           : undefined;
 
+      if (customMcVersionInput.value.trim()) {
+        addCustomMcVersions();
+      }
+      const normalizedMcVersions = formatMcVersionTags(projectForm.minecraftVersions);
+
       const project = await saveProject(
         {
           title: projectForm.title.trim(),
@@ -449,7 +486,7 @@ async function handleSave(): Promise<void> {
           shortDescription: projectForm.shortDescription.trim(),
           bodyMarkdown: projectForm.bodyMarkdown,
           type: projectForm.type,
-          minecraftVersions: [...projectForm.minecraftVersions],
+          minecraftVersions: normalizedMcVersions,
           displayVersion: projectForm.displayVersion.trim(),
           modLoaders: projectForm.type === 'resource-pack' ? [] : [...projectForm.modLoaders],
           icon: projectForm.icon.trim() || '/intelligence_small.webp',
@@ -470,7 +507,7 @@ async function handleSave(): Promise<void> {
 
       projects.value = await fetchProjects();
       loadProjectIntoForm(project);
-      void router.replace({ path: `/studio/projects/${project.slug}` });
+      void router.replace({path: `/studio/projects/${project.slug}`});
 
       toast.add({
         severity: 'success',
@@ -510,7 +547,7 @@ async function handleSave(): Promise<void> {
 
       posts.value = await fetchBlogPosts();
       loadPostIntoForm(post);
-      void router.replace({ path: `/studio/posts/${post.slug}` });
+      void router.replace({path: `/studio/posts/${post.slug}`});
 
       toast.add({
         severity: 'success',
@@ -794,8 +831,8 @@ onMounted(async () => {
         decoding="async"
         class="absolute inset-0 size-full object-cover object-center"
       />
-      <div class="absolute inset-0 bg-surface-800/70" aria-hidden="true" />
-      <SiteNavbar />
+      <div class="absolute inset-0 bg-surface-800/70" aria-hidden="true"/>
+      <SiteNavbar/>
     </header>
 
     <section class="mx-auto w-full max-w-6xl px-6 pt-10 pb-24">
@@ -882,13 +919,14 @@ onMounted(async () => {
       <!-- Main Studio Split Layout -->
       <div class="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <!-- Left Sidebar: Existing Entries List -->
-        <aside class="rounded-4xl bg-surface-800 p-5 lg:col-span-4 xl:col-span-3 lg:sticky lg:top-8">
+        <aside
+          class="rounded-4xl bg-surface-800 p-5 lg:col-span-4 xl:col-span-3 lg:sticky lg:top-8">
           <button
             type="button"
             class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-violet-800 px-5 text-base font-semibold text-white violet-glow transition-colors hover:bg-violet-900 cursor-pointer"
             @click="startNewItem"
           >
-            <i class="pi pi-plus text-xs" aria-hidden="true" />
+            <i class="pi pi-plus text-xs" aria-hidden="true"/>
             <span>{{ activeTab === 'projects' ? 'New Project' : 'New Blog Post' }}</span>
           </button>
 
@@ -900,7 +938,7 @@ onMounted(async () => {
           />
 
           <div v-if="isLoading" class="mt-4 space-y-2">
-            <div v-for="n in 5" :key="n" class="h-12 animate-pulse rounded-2xl bg-surface-900/70" />
+            <div v-for="n in 5" :key="n" class="h-12 animate-pulse rounded-2xl bg-surface-900/70"/>
           </div>
 
           <!-- Projects List -->
@@ -971,18 +1009,22 @@ onMounted(async () => {
             class="space-y-6 rounded-4xl bg-surface-800 p-6 sm:p-8"
             @submit.prevent="handleSave"
           >
-            <div class="flex flex-wrap items-center justify-between gap-4 border-b border-surface-700 pb-5">
+            <div
+              class="flex flex-wrap items-center justify-between gap-4 border-b border-surface-700 pb-5">
               <div>
                 <h2 class="text-2xl font-semibold text-surface-50">
                   {{ editingProjectSlug ? 'Edit Project' : 'Create New Project' }}
                 </h2>
                 <p class="mt-0.5 text-sm text-surface-400">
-                  {{ editingProjectSlug ? `/projects/${editingProjectSlug}` : 'Fill in project metadata and write the description in Markdown or HTML.' }}
+                  {{
+                    editingProjectSlug ? `/projects/${editingProjectSlug}` : 'Fill in project metadata and write the description in Markdown or HTML.'
+                  }}
                 </p>
               </div>
 
               <div class="flex flex-wrap items-center gap-2.5">
-                <div class="inline-flex items-center rounded-full border border-sky-800 bg-surface-900 p-0.5">
+                <div
+                  class="inline-flex items-center rounded-full border border-sky-800 bg-surface-900 p-0.5">
                   <ThemedSelect
                     v-model="syncSource"
                     :options="syncSourceOptions"
@@ -1040,12 +1082,14 @@ onMounted(async () => {
               <div class="min-w-0">
                 <p class="font-semibold text-surface-50">
                   Latest release: {{ projectForm.latestRelease.versionNumber }}
-                  <span class="ml-2 rounded-md bg-surface-700 px-2 py-0.5 text-xs font-medium text-surface-200">
+                  <span
+                    class="ml-2 rounded-md bg-surface-700 px-2 py-0.5 text-xs font-medium text-surface-200">
                     {{ formatSyncSourceLabel(projectForm.latestRelease.source) }}
                   </span>
                 </p>
                 <p class="mt-0.5 truncate text-xs text-surface-400">
-                  {{ projectForm.latestRelease.fileName }} &middot; {{ projectForm.latestRelease.publishedAt }}
+                  {{ projectForm.latestRelease.fileName }} &middot;
+                  {{ projectForm.latestRelease.publishedAt }}
                 </p>
               </div>
               <a
@@ -1099,7 +1143,8 @@ onMounted(async () => {
             <!-- Type, Version, Release, Downloads, License -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div class="block">
-                <span class="mb-1.5 block text-sm font-semibold text-surface-200">Project Type</span>
+                <span
+                  class="mb-1.5 block text-sm font-semibold text-surface-200">Project Type</span>
                 <ThemedSelect
                   :model-value="projectForm.type"
                   :options="projectTypeSelectOptions"
@@ -1109,7 +1154,8 @@ onMounted(async () => {
               </div>
 
               <label class="block">
-                <span class="mb-1.5 block text-sm font-semibold text-surface-200">MC Display Version</span>
+                <span
+                  class="mb-1.5 block text-sm font-semibold text-surface-200">MC Display Version</span>
                 <input
                   v-model="projectForm.displayVersion"
                   type="text"
@@ -1119,7 +1165,8 @@ onMounted(async () => {
               </label>
 
               <label class="block">
-                <span class="mb-1.5 block text-sm font-semibold text-surface-200">Latest Release</span>
+                <span
+                  class="mb-1.5 block text-sm font-semibold text-surface-200">Latest Release</span>
                 <input
                   v-model="projectForm.latestVersion"
                   type="text"
@@ -1150,7 +1197,8 @@ onMounted(async () => {
                   class="size-16 shrink-0 rounded-2xl object-cover drop-shadow-lg drop-shadow-black/35"
                 />
                 <div class="min-w-0 flex-1">
-                  <span class="mb-1.5 block text-sm font-semibold text-surface-200">Project Icon URL</span>
+                  <span
+                    class="mb-1.5 block text-sm font-semibold text-surface-200">Project Icon URL</span>
                   <div class="flex gap-2">
                     <input
                       v-model="projectForm.icon"
@@ -1197,7 +1245,8 @@ onMounted(async () => {
               </label>
 
               <label class="block md:col-span-3">
-                <span class="mb-1.5 block text-sm font-semibold text-surface-200">Last Updated</span>
+                <span
+                  class="mb-1.5 block text-sm font-semibold text-surface-200">Last Updated</span>
                 <input
                   v-model="projectForm.updatedAt"
                   type="date"
@@ -1233,19 +1282,59 @@ onMounted(async () => {
             <!-- Versions & Loaders Toggle Chips -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
-                <span class="mb-2 block text-sm font-semibold text-surface-200">Minecraft Versions</span>
-                <div class="flex flex-wrap gap-2">
+                <span
+                  class="mb-2 block text-sm font-semibold text-surface-200">Minecraft Versions</span>
+
+                <!-- Active version/range tags -->
+                <div v-if="projectForm.minecraftVersions.length > 0" class="mb-2.5 flex flex-wrap gap-1.5">
+                  <span
+                    v-for="ver in projectForm.minecraftVersions"
+                    :key="ver"
+                    class="inline-flex items-center gap-1.5 rounded-full border border-violet-800 bg-violet-800/20 py-1 pr-2 pl-3 text-xs font-semibold text-surface-50"
+                  >
+                    <span>{{ ver }}</span>
+                    <button
+                      type="button"
+                      :aria-label="`Remove ${ver}`"
+                      class="inline-flex size-4 items-center justify-center rounded-full text-surface-300 transition-colors hover:bg-violet-800 hover:text-white cursor-pointer"
+                      @click="removeMcVersionTag(ver)"
+                    >
+                      <i class="pi pi-times text-[9px]" aria-hidden="true" />
+                    </button>
+                  </span>
+                </div>
+
+                <!-- Custom version / range input -->
+                <div class="mb-2.5 flex gap-2">
+                  <input
+                    v-model="customMcVersionInput"
+                    type="text"
+                    placeholder="e.g. 1.21.1-1.21.4, 1.20.1, 1.19.x"
+                    class="min-w-0 flex-1 rounded-2xl border border-surface-700 bg-surface-900 px-3.5 py-1.5 text-xs text-surface-50 placeholder:text-surface-500 outline-none focus:border-violet-800"
+                    @keydown.enter.prevent="addCustomMcVersions"
+                  />
                   <button
-                    v-for="ver in mcVersions"
+                    type="button"
+                    class="shrink-0 rounded-2xl border border-surface-700 bg-surface-900 px-3.5 py-1.5 text-xs font-semibold text-surface-200 transition-colors hover:border-violet-800 hover:text-white cursor-pointer"
+                    @click="addCustomMcVersions"
+                  >
+                    Add
+                  </button>
+                </div>
+
+                <!-- Quick preset toggles -->
+                <div class="flex flex-wrap gap-1.5">
+                  <button
+                    v-for="ver in mcVersionPresets"
                     :key="ver"
                     type="button"
-                    class="rounded-full border-2 px-4 py-1 text-sm font-semibold transition-colors cursor-pointer"
+                    class="rounded-full border px-3 py-0.5 text-xs font-semibold transition-colors cursor-pointer"
                     :class="
                       projectForm.minecraftVersions.includes(ver)
                         ? 'border-violet-800 bg-surface-900 text-surface-50'
                         : 'border-surface-700 bg-surface-900/50 text-surface-400 hover:text-surface-200'
                     "
-                    @click="toggleArrayValue(projectForm.minecraftVersions, ver)"
+                    @click="toggleMcVersionTag(ver)"
                   >
                     {{ ver }}
                   </button>
@@ -1331,7 +1420,7 @@ onMounted(async () => {
                     class="sm:col-span-1 inline-flex h-10 items-center justify-center rounded-xl bg-surface-900 text-surface-400 transition-colors hover:bg-surface-700 hover:text-surface-50 cursor-pointer"
                     @click="removeLinkRow(idx)"
                   >
-                    <i class="pi pi-times text-xs" />
+                    <i class="pi pi-times text-xs"/>
                   </button>
                 </div>
               </div>
@@ -1390,7 +1479,7 @@ onMounted(async () => {
                   class="absolute inset-y-0 right-3 inline-flex items-center text-surface-400 hover:text-surface-200 cursor-pointer"
                   @click="showProjectTokenInput = !showProjectTokenInput"
                 >
-                  <i class="pi text-xs" :class="showProjectTokenInput ? 'pi-eye-slash' : 'pi-eye'" />
+                  <i class="pi text-xs" :class="showProjectTokenInput ? 'pi-eye-slash' : 'pi-eye'"/>
                 </button>
               </div>
             </div>
@@ -1402,13 +1491,16 @@ onMounted(async () => {
             class="space-y-6 rounded-4xl bg-surface-800 p-6 sm:p-8"
             @submit.prevent="handleSave"
           >
-            <div class="flex flex-wrap items-center justify-between gap-4 border-b border-surface-700 pb-5">
+            <div
+              class="flex flex-wrap items-center justify-between gap-4 border-b border-surface-700 pb-5">
               <div>
                 <h2 class="text-2xl font-semibold text-surface-50">
                   {{ editingPostSlug ? 'Edit Blog Post' : 'Create New Blog Post' }}
                 </h2>
                 <p class="mt-0.5 text-sm text-surface-400">
-                  {{ editingPostSlug ? `/blog/${editingPostSlug}` : 'Write your blog post in Markdown with live preview.' }}
+                  {{
+                    editingPostSlug ? `/blog/${editingPostSlug}` : 'Write your blog post in Markdown with live preview.'
+                  }}
                 </p>
               </div>
 
@@ -1444,7 +1536,8 @@ onMounted(async () => {
             <!-- Title & Slug -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <label class="block">
-                <span class="mb-1.5 block text-sm font-semibold text-surface-200">Article Title *</span>
+                <span
+                  class="mb-1.5 block text-sm font-semibold text-surface-200">Article Title *</span>
                 <input
                   v-model="postForm.title"
                   type="text"
@@ -1501,7 +1594,8 @@ onMounted(async () => {
                 </div>
               </div>
 
-              <label class="inline-flex items-center gap-2.5 text-sm font-semibold text-surface-200 cursor-pointer">
+              <label
+                class="inline-flex items-center gap-2.5 text-sm font-semibold text-surface-200 cursor-pointer">
                 <input
                   v-model="postForm.featured"
                   type="checkbox"
@@ -1522,7 +1616,8 @@ onMounted(async () => {
                   class="h-14 w-20 shrink-0 rounded-xl object-cover"
                 />
                 <div class="min-w-0 flex-1">
-                  <span class="mb-1.5 block text-sm font-semibold text-surface-200">Cover Image URL</span>
+                  <span
+                    class="mb-1.5 block text-sm font-semibold text-surface-200">Cover Image URL</span>
                   <div class="flex gap-2">
                     <input
                       v-model="postForm.coverImage"
@@ -1559,7 +1654,8 @@ onMounted(async () => {
               </div>
 
               <label class="block md:col-span-3">
-                <span class="mb-1.5 block text-sm font-semibold text-surface-200">Published Date</span>
+                <span
+                  class="mb-1.5 block text-sm font-semibold text-surface-200">Published Date</span>
                 <input
                   v-model="postForm.publishedAt"
                   type="date"

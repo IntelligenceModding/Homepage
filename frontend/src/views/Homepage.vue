@@ -6,6 +6,7 @@ import FilterPill from '@/components/FilterPill.vue';
 import ProjectCard from '@/components/ProjectCard.vue';
 import { PROJECT_FILTER_GROUPS, PROJECT_TYPE_OPTIONS } from '@/data/catalogConstants';
 import { fetchProjects } from '@/services/contentService';
+import { projectMatchesMcVersion } from '@/utils/mcVersions';
 import { sizedAvatarUrl } from '@/utils/text';
 import type { AuthorUser, FilterGroup, Project, ProjectType } from '@/types/models';
 
@@ -123,7 +124,7 @@ const filteredProjects = computed(() => {
 
     if (selectedFilters.minecraftVersions.length > 0) {
       const matchesVersion = selectedFilters.minecraftVersions.some((version) =>
-        project.minecraftVersions.includes(version),
+        projectMatchesMcVersion(project.minecraftVersions, version),
       );
       if (!matchesVersion) return false;
     }

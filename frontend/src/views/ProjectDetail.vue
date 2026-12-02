@@ -7,6 +7,7 @@ import MarkdownContent from '@/components/MarkdownContent.vue';
 import {fetchProjectBySlug, fetchProjects} from '@/services/contentService';
 import {formatDate} from '@/scripts/utils';
 import {useUserStore} from '@/stores/user';
+import {formatMcVersionTags} from '@/utils/mcVersions';
 import type {Project} from '@/types/models';
 
 const route = useRoute();
@@ -21,6 +22,10 @@ const projectTypeLabel = computed(() => {
   if (project.value.type === 'modpack') return 'Modpack';
   return 'Resource Pack';
 });
+
+const formattedMcVersions = computed(() =>
+  formatMcVersionTags(project.value?.minecraftVersions ?? []),
+);
 
 async function loadProject(slug: string): Promise<void> {
   isLoading.value = true;
@@ -120,7 +125,7 @@ watch(
             </p>
             <div class="mt-2.5 flex flex-wrap gap-2">
               <span
-                v-for="ver in project.minecraftVersions"
+                v-for="ver in formattedMcVersions"
                 :key="ver"
                 class="rounded-md bg-surface-700 px-2.5 py-0.5 text-sm font-medium text-surface-200"
               >

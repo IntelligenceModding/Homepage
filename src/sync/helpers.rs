@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::definitions::ProjectLink;
 
@@ -277,18 +277,91 @@ pub(crate) fn parse_stable_mc_tuple(ver: &str) -> Option<(u32, u32, u32, String)
     }
 }
 
+/// Known highest stable patch version for a Minecraft `(major, minor)` release line.
+/// When a project supports `0..=max_patch` (every stable patch of that line), it collapses to `major.minor.x`.
+fn known_max_patch(major: u32, minor: u32) -> Option<u32> {
+    match (major, minor) {
+        (1, 21) => Some(11),
+        (1, 20) => Some(6),
+        (1, 19) => Some(4),
+        (1, 18) => Some(2),
+        (1, 17) => Some(1),
+        (1, 16) => Some(5),
+        (1, 15) => Some(2),
+        (1, 14) => Some(4),
+        (1, 13) => Some(2),
+        (1, 12) => Some(2),
+        (26, 1) => Some(2),
+        _ => None,
+    }
+}
+
+fn format_mc_tuple(major: u32, minor: u32, patch: u32) -> String {
+    if patch == 0 {
+        format!("{major}.{minor}")
+    } else {
+        format!("{major}.{minor}.{patch}")
+    }
+}
+
+fn parse_wildcard_family(ver: &str) -> Option<(u32, u32)> {
+    let trimmed = ver.trim();
+    let base = trimmed
+        .strip_suffix(".x")
+        .or_else(|| trimmed.strip_suffix(".X"))
+        .or_else(|| trimmed.strip_suffix(".*"))?;
+    let mut parts = base.split('.');
+    let major: u32 = parts.next()?.parse().ok()?;
+    let minor: u32 = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    if (major == 1 && minor >= 1) || (25..=40).contains(&major) {
+        Some((major, minor))
+    } else {
+        None
+    }
+}
+
 pub fn normalize_mc_versions(game_versions: &[String]) -> (Vec<String>, Option<String>) {
     let mut parsed: Vec<(u32, u32, u32, String)> = Vec::new();
-    let mut buckets: BTreeSet<String> = BTreeSet::new();
+    let mut families: BTreeMap<(u32, u32), BTreeSet<u32>> = BTreeMap::new();
+    let mut wildcards: BTreeSet<(u32, u32)> = BTreeSet::new();
 
     for ver in game_versions {
-        if let Some((major, minor, patch, label)) = parse_stable_mc_tuple(ver) {
-            if major == 1 {
-                let major_minor = format!("{major}.{minor}");
-                if matches!(major_minor.as_str(), "1.21" | "1.20" | "1.19" | "1.18") {
-                    buckets.insert(major_minor);
+        let trimmed = ver.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+
+        if let Some((major, minor)) = parse_wildcard_family(trimmed) {
+            wildcards.insert((major, minor));
+            families.entry((major, minor)).or_default();
+            parsed.push((major, minor, 0, format!("{major}.{minor}")));
+            if let Some(max_p) = known_max_patch(major, minor) {
+                parsed.push((major, minor, max_p, format_mc_tuple(major, minor, max_p)));
+            }
+            continue;
+        }
+
+        if let Some((start_raw, end_raw)) = trimmed.split_once('-') {
+            if let (Some(s), Some(e)) = (
+                parse_stable_mc_tuple(start_raw),
+                parse_stable_mc_tuple(end_raw),
+            ) {
+                if (s.0, s.1) == (e.0, e.1) && s.2 <= e.2 && (e.2 - s.2) <= 50 {
+                    let entry = families.entry((s.0, s.1)).or_default();
+                    for p in s.2..=e.2 {
+                        entry.insert(p);
+                        parsed.push((s.0, s.1, p, format_mc_tuple(s.0, s.1, p)));
+                    }
+                    continue;
                 }
             }
+        }
+
+        if let Some((major, minor, patch, label)) = parse_stable_mc_tuple(trimmed) {
+            families.entry((major, minor)).or_default().insert(patch);
             parsed.push((major, minor, patch, label));
         }
     }
@@ -296,8 +369,42 @@ pub fn normalize_mc_versions(game_versions: &[String]) -> (Vec<String>, Option<S
     parsed.sort_by_key(|(maj, min, pat, _)| (*maj, *min, *pat));
     parsed.dedup_by_key(|(maj, min, pat, _)| (*maj, *min, *pat));
 
-    let mut bucket_list: Vec<String> = buckets.into_iter().collect();
-    bucket_list.reverse();
+    let mut tags: Vec<String> = Vec::new();
+
+    for (&(major, minor), patches) in families.iter().rev() {
+        let is_full_line = wildcards.contains(&(major, minor))
+            || known_max_patch(major, minor).is_some_and(|max_p| {
+                max_p >= 1
+                    && patches.contains(&0)
+                    && (0..=max_p).all(|p| patches.contains(&p))
+            });
+
+        if is_full_line {
+            tags.push(format!("{major}.{minor}.x"));
+            continue;
+        }
+
+        let sorted_patches: Vec<u32> = patches.iter().copied().collect();
+        let mut runs: Vec<(u32, u32)> = Vec::new();
+        for p in sorted_patches {
+            match runs.last_mut() {
+                Some((_, end)) if p == *end + 1 => *end = p,
+                _ => runs.push((p, p)),
+            }
+        }
+
+        for (start, end) in runs.into_iter().rev() {
+            if start == end {
+                tags.push(format_mc_tuple(major, minor, start));
+            } else {
+                tags.push(format!(
+                    "{}-{}",
+                    format_mc_tuple(major, minor, start),
+                    format_mc_tuple(major, minor, end)
+                ));
+            }
+        }
+    }
 
     let display = match (parsed.first(), parsed.last()) {
         (Some(first), Some(last)) if (first.0, first.1, first.2) == (last.0, last.1, last.2) => {
@@ -307,7 +414,7 @@ pub fn normalize_mc_versions(game_versions: &[String]) -> (Vec<String>, Option<S
         _ => None,
     };
 
-    (bucket_list, display)
+    (tags, display)
 }
 
 pub fn normalize_loaders(loaders: &[String]) -> Vec<String> {
@@ -517,19 +624,56 @@ mod tests {
     fn normalizes_versions_and_loaders() {
         let versions = vec![
             "1.21.1".into(),
-            "1.16.5".into(),
-            "1.19.2".into(),
+            "1.21.2".into(),
+            "1.21.3".into(),
+            "1.21.4".into(),
             "1.20.1".into(),
+            "1.19".into(),
+            "1.19.1".into(),
+            "1.19.2".into(),
+            "1.19.3".into(),
+            "1.19.4".into(),
             "24w33a".into(),
             "NeoForge".into(),
         ];
-        let (buckets, display) = normalize_mc_versions(&versions);
-        assert_eq!(buckets, vec!["1.21", "1.20", "1.19"]);
-        assert_eq!(display, Some("1.16.5 - 1.21.1".to_string()));
+        let (tags, display) = normalize_mc_versions(&versions);
+        assert_eq!(tags, vec!["1.21.1-1.21.4", "1.20.1", "1.19.x"]);
+        assert_eq!(display, Some("1.19 - 1.21.4".to_string()));
 
-        let with_26 = vec!["1.16.5".into(), "1.21.11".into(), "26.3".into()];
-        let (_, display_26) = normalize_mc_versions(&with_26);
-        assert_eq!(display_26, Some("1.16.5 - 26.3".to_string()));
+        let ap_versions: Vec<String> = [
+            "1.16", "1.16.5", "1.17.1", "1.18", "1.18.1", "1.18.2", "1.19.2", "1.19.3",
+            "1.20.1", "1.20.4", "1.21.1",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        let (ap_tags, ap_display) = normalize_mc_versions(&ap_versions);
+        assert_eq!(
+            ap_tags,
+            vec![
+                "1.21.1",
+                "1.20.4",
+                "1.20.1",
+                "1.19.2-1.19.3",
+                "1.18.x",
+                "1.17.1",
+                "1.16.5",
+                "1.16"
+            ]
+        );
+        assert_eq!(ap_display, Some("1.16 - 1.21.1".to_string()));
+
+        let with_26: Vec<String> = [
+            "1.17", "1.17.1", "1.21", "1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5",
+            "1.21.6", "1.21.7", "1.21.8", "1.21.9", "1.21.10", "1.21.11", "26.1", "26.1.1",
+            "26.1.2", "26.2", "26.3",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        let (tags_26, display_26) = normalize_mc_versions(&with_26);
+        assert_eq!(tags_26, vec!["26.3", "26.2", "26.1.x", "1.21.x", "1.17.x"]);
+        assert_eq!(display_26, Some("1.17 - 26.3".to_string()));
 
         let loaders = normalize_loaders(&[
             "neoforge".into(),
