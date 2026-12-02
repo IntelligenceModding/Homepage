@@ -1,9 +1,62 @@
 import { Marked } from 'marked';
 import DOMPurify from 'dompurify';
 
+const HTML_TOKEN_RE =
+  /(<!--[\s\S]*?-->|<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s+(?:[^"'<>]|"[^"]*"|'[^']*')*)?\/?>)/g;
+const RAW_HTML_INLINE_SKIP_TAGS = new Set(['pre', 'code', 'script', 'style', 'a']);
+
 const markdownParser = new Marked({
   gfm: true,
   breaks: true,
+});
+
+function renderHtmlBlockWithInlineMarkdown(html: string): string {
+  const parts = html.split(HTML_TOKEN_RE);
+  let skipDepth = 0;
+
+  return parts
+    .map((part, idx) => {
+      if (!part) return '';
+
+      if (idx % 2 === 1) {
+        if (!part.startsWith('<!--')) {
+          const closeMatch = /^<\/([a-zA-Z][a-zA-Z0-9-]*)/.exec(part);
+          const openMatch = /^<([a-zA-Z][a-zA-Z0-9-]*)/.exec(part);
+          if (closeMatch && RAW_HTML_INLINE_SKIP_TAGS.has(closeMatch[1]!.toLowerCase())) {
+            skipDepth = Math.max(0, skipDepth - 1);
+          } else if (
+            openMatch &&
+            !part.endsWith('/>') &&
+            RAW_HTML_INLINE_SKIP_TAGS.has(openMatch[1]!.toLowerCase())
+          ) {
+            skipDepth += 1;
+          }
+        }
+        return part;
+      }
+
+      if (skipDepth > 0 || /^\s*$/.test(part)) {
+        return part;
+      }
+
+      const leading = /^\s*/.exec(part)?.[0] ?? '';
+      const trailing = /\s*$/.exec(part)?.[0] ?? '';
+      const core = part.slice(leading.length, part.length - trailing.length);
+      if (!core) return part;
+
+      const rendered = markdownParser.parseInline(core, { async: false });
+      return `${leading}${typeof rendered === 'string' ? rendered : core}${trailing}`;
+    })
+    .join('');
+}
+
+markdownParser.use({
+  renderer: {
+    html(token) {
+      if (!token.block) return token.text;
+      return renderHtmlBlockWithInlineMarkdown(token.text);
+    },
+  },
 });
 
 const EXTRA_ALLOWED_TAGS = [
@@ -40,6 +93,7 @@ const EXTRA_ALLOWED_TAGS = [
   'aside',
   'header',
   'footer',
+  'iframe',
 ];
 
 const EXTRA_ALLOWED_ATTRS = [
@@ -77,12 +131,15 @@ const EXTRA_ALLOWED_ATTRS = [
   'decoding',
   'dir',
   'lang',
+  'allow',
+  'allowfullscreen',
+  'frameborder',
+  'referrerpolicy',
 ];
 
 const FORBIDDEN_TAGS = [
   'script',
   'style',
-  'iframe',
   'object',
   'embed',
   'form',
@@ -94,6 +151,9 @@ const FORBIDDEN_TAGS = [
   'link',
   'base',
 ];
+
+const YOUTUBE_EMBED_SRC_RE =
+  /^https:\/\/(?:www\.)?(?:youtube\.com|youtube-nocookie\.com)\/embed\/([A-Za-z0-9_-]{6,32})(?:[?#].*)?$/;
 
 const ALLOWED_STYLE_PROPERTIES = new Set([
   'align-content',
@@ -266,6 +326,29 @@ function applyPostSanitizeAttributes(node: Element): void {
     if (tag === 'IMG' && !node.getAttribute('loading')) {
       node.setAttribute('loading', 'lazy');
     }
+  }
+
+  if (tag === 'IFRAME') {
+    const rawSrc = node.getAttribute('src')?.trim() ?? '';
+    const match = YOUTUBE_EMBED_SRC_RE.exec(rawSrc);
+    if (!match) {
+      node.remove();
+      return;
+    }
+
+    node.setAttribute('src', `https://www.youtube-nocookie.com/embed/${match[1]}`);
+    node.setAttribute('loading', 'lazy');
+    node.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    node.setAttribute(
+      'allow',
+      'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
+    );
+    node.setAttribute('allowfullscreen', '');
+    node.removeAttribute('frameborder');
+    if (!node.getAttribute('title')) {
+      node.setAttribute('title', 'YouTube video player');
+    }
+    return;
   }
 
   if (tag === 'A') {

@@ -338,6 +338,17 @@ const renderedHtml = computed(() => renderMarkdownHtml(props.source));
   border-radius: 1rem;
 }
 
+.markdown-content :deep(iframe) {
+  display: block;
+  width: min(100%, 42rem);
+  aspect-ratio: 16 / 9;
+  height: auto;
+  margin: 1rem auto;
+  border: 1px solid var(--p-surface-700, #334155);
+  border-radius: 1rem;
+  background-color: var(--p-surface-900, #0f172a);
+}
+
 /* Tables with HTML align support */
 .markdown-content :deep(table) {
   margin: 1.5rem 0;
