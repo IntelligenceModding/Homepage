@@ -7,10 +7,9 @@ use surrealdb::types::RecordId;
 use surrealdb::Surreal;
 
 use crate::definitions::{
-    hash_password, record_id_key_to_string, resolve_user_by_key, BlogPostContent, BlogPostRecord,
-    ProjectContent, ProjectRecord, User, UserData, DEFAULT_AVATAR,
+    hash_password, BlogPostContent, BlogPostRecord, ProjectContent, ProjectRecord, User, UserData,
+    DEFAULT_AVATAR,
 };
-use crate::seed;
 
 #[derive(Clone)]
 pub struct DatabaseManager {
@@ -172,29 +171,6 @@ impl DatabaseManager {
             .map_err(|e| format!("failed to bootstrap admin user: {e}"))?;
 
         info!("Bootstrapped initial admin user '{}'", username);
-        Ok(())
-    }
-
-    pub async fn seed_default_content(&self) -> surrealdb::Result<()> {
-        if self.fetch_projects().await?.is_empty() {
-            info!("Seeding default projects into SurrealDB...");
-            for project in seed::default_projects() {
-                let _ = self.create_project(project).await?;
-            }
-        }
-
-        if self.fetch_posts().await?.is_empty() {
-            info!("Seeding default blog posts into SurrealDB...");
-            let users = self.fetch_users().await.unwrap_or_default();
-            let default_author_id = resolve_user_by_key(&users, "Srendi")
-                .or_else(|| users.iter().find(|u| u.admin))
-                .or_else(|| users.first())
-                .map(|u| record_id_key_to_string(&u.id.key));
-            for post in seed::default_blog_posts(default_author_id) {
-                let _ = self.create_post(post).await?;
-            }
-        }
-
         Ok(())
     }
 

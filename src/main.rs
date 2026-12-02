@@ -20,7 +20,6 @@ use crate::sync::{spawn_background_sync, ReleaseSyncer};
 mod api;
 mod auth;
 mod definitions;
-mod seed;
 mod storage;
 mod sync;
 
@@ -89,15 +88,6 @@ async fn main() -> Result<(), Error> {
             .await
         {
             warn!("Admin bootstrap skipped/failed: {err}");
-        }
-    }
-
-    if env::var("SEED_DEFAULT_DATA")
-        .map(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
-        .unwrap_or(false)
-    {
-        if let Err(err) = db_manager.seed_default_content().await {
-            warn!("Failed to seed default content: {err}");
         }
     }
 
