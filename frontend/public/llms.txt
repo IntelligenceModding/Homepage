@@ -20,6 +20,7 @@ Intelligence Modding publishes Minecraft projects for NeoForge, Forge, and Fabri
 
 ## Optional
 
+- [Sitemap](https://intelligence-modding.de/api/v1/sitemap.xml): Dynamic XML sitemap listing all public pages, projects, and blog articles.
 - [Agent Skill](https://intelligence-modding.de/agent-skill.md): Instructions for AI agents interacting with the Intelligence Modding public API.
 - [Agent Resource Discovery Manifest](https://intelligence-modding.de/.well-known/ard.json): Machine-readable Agentic Resource Discovery (ARD) catalog manifest.
 - [GitHub Organization](https://github.com/IntelligenceModding): Source code repositories and issue trackers.

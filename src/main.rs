@@ -133,6 +133,8 @@ async fn main() -> Result<(), Error> {
             .app_data(db_data.clone())
             .app_data(syncer_data.clone())
             .service(health)
+            .service(api::sitemap::api_sitemap)
+            .service(api::sitemap::root_sitemap)
             .service(auth_service())
             .service(api::users::user_service())
             .service(api::projects::projects_service())

@@ -5,6 +5,7 @@ use log::error;
 pub mod media;
 pub mod post;
 pub mod projects;
+pub mod sitemap;
 pub mod users;
 
 pub enum PayloadReadError {
