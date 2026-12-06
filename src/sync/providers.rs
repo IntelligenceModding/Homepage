@@ -1,6 +1,7 @@
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
+use log::warn;
 use reqwest::header::AUTHORIZATION;
 use serde::Deserialize;
 
@@ -22,6 +23,7 @@ pub(crate) struct SyncedReleasePatch {
     pub raw_downloads: Option<u64>,
     pub downloads: Option<String>,
     pub partial_downloads: bool,
+    pub downloads_only: bool,
     pub raw_game_versions: Vec<String>,
     pub minecraft_versions: Option<Vec<String>>,
     pub display_version: Option<String>,
@@ -321,6 +323,7 @@ impl ReleaseSyncer {
             raw_downloads: Some(project_meta.downloads),
             downloads: Some(format_downloads(project_meta.downloads)),
             partial_downloads: false,
+            downloads_only: false,
             raw_game_versions: project_meta.game_versions,
             minecraft_versions: (!mc_buckets.is_empty()).then_some(mc_buckets),
             display_version,
@@ -550,6 +553,7 @@ impl ReleaseSyncer {
             raw_downloads: Some(cf_mod.download_count),
             downloads: Some(format_downloads(cf_mod.download_count)),
             partial_downloads: false,
+            downloads_only: false,
             raw_game_versions: all_game_versions,
             minecraft_versions: (!mc_buckets.is_empty()).then_some(mc_buckets),
             display_version,
@@ -727,6 +731,7 @@ impl ReleaseSyncer {
             raw_downloads: Some(raw_dl),
             downloads: Some(format_downloads(raw_dl)),
             partial_downloads: false,
+            downloads_only: false,
             raw_game_versions: all_game_versions,
             minecraft_versions: (!mc_buckets.is_empty()).then_some(mc_buckets),
             display_version,
@@ -754,12 +759,50 @@ impl ReleaseSyncer {
         for token in tokens.iter().filter(|t| !is_core_api_key(t)) {
             match self.lookup_author_project(project_title, target, token).await {
                 Ok(Some(author_proj)) => {
-                    return self
+                    match self
                         .fetch_cfwidget_patch(
                             &author_proj.id.to_string(),
                             Some(author_proj.total_downloads),
                         )
-                        .await;
+                        .await
+                    {
+                        Ok(patch) => return Ok(patch),
+                        Err(err) => {
+                            warn!(
+                                "CFWidget lookup failed for CurseForge project {} ({}); falling back to Author API download count ({}): {err}",
+                                author_proj.id, author_proj.slug, author_proj.total_downloads
+                            );
+                            return Ok(SyncedReleasePatch {
+                                latest_version: String::new(),
+                                created_at: None,
+                                updated_at: today_iso(),
+                                published_millis: 0,
+                                raw_downloads: Some(author_proj.total_downloads),
+                                downloads: Some(format_downloads(author_proj.total_downloads)),
+                                partial_downloads: false,
+                                downloads_only: true,
+                                raw_game_versions: vec![],
+                                minecraft_versions: None,
+                                display_version: None,
+                                mod_loaders: None,
+                                license: None,
+                                latest_release: LatestRelease {
+                                    version_number: String::new(),
+                                    release_type: "release".to_string(),
+                                    published_at: today_iso(),
+                                    download_url: format!(
+                                        "https://www.curseforge.com/projects/{}",
+                                        author_proj.id
+                                    ),
+                                    file_name: String::new(),
+                                    changelog: String::new(),
+                                    source: "curseforge".to_string(),
+                                    game_versions: vec![],
+                                    loaders: vec![],
+                                },
+                            });
+                        }
+                    }
                 }
                 Ok(None) => {}
                 Err(err) => auth_error = Some(err),
@@ -895,6 +938,7 @@ impl ReleaseSyncer {
             downloads: (total_asset_downloads > 0)
                 .then(|| format_downloads(total_asset_downloads)),
             partial_downloads: true,
+            downloads_only: false,
             raw_game_versions: vec![],
             minecraft_versions: None,
             display_version: None,

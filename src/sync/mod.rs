@@ -39,6 +39,7 @@ impl SyncSourcePreference {
 pub struct ReleaseSyncer {
     pub(crate) client: reqwest::Client,
     pub(crate) github_token: Option<String>,
+    pub(crate) curseforge_api_keys: Vec<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -93,6 +94,17 @@ impl ReleaseSyncer {
             .ok()
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty());
+        let curseforge_api_keys = env::var("CURSEFORGE_API_KEY")
+            .ok()
+            .map(|raw| split_tokens(&raw))
+            .unwrap_or_default();
+
+        if !curseforge_api_keys.is_empty() {
+            info!(
+                "Loaded {} global CurseForge API key(s) from CURSEFORGE_API_KEY",
+                curseforge_api_keys.len()
+            );
+        }
 
         let mut headers = HeaderMap::new();
         if let Ok(val) = HeaderValue::from_str(&user_agent) {
@@ -109,6 +121,7 @@ impl ReleaseSyncer {
         Self {
             client,
             github_token,
+            curseforge_api_keys,
         }
     }
 
@@ -140,7 +153,9 @@ impl ReleaseSyncer {
         let mr_changelog = mr.latest_release.changelog.clone();
 
         let diff_ms = (cf.published_millis - mr.published_millis).abs();
-        let use_cf = if diff_ms <= 60_000 {
+        let use_cf = if cf.downloads_only {
+            false
+        } else if diff_ms <= 60_000 {
             cf.latest_release.release_type == "release"
                 && mr.latest_release.release_type != "release"
         } else {
@@ -177,7 +192,12 @@ impl ReleaseSyncer {
         project_cf_token: Option<&str>,
         preference: SyncSourcePreference,
     ) -> Result<SyncedReleasePatch, String> {
-        let cf_tokens = project_cf_token.map(split_tokens).unwrap_or_default();
+        let mut cf_tokens = project_cf_token.map(split_tokens).unwrap_or_default();
+        for global_key in &self.curseforge_api_keys {
+            if !cf_tokens.iter().any(|existing| existing == global_key) {
+                cf_tokens.push(global_key.clone());
+            }
+        }
 
         match preference {
             SyncSourcePreference::CurseForge => {
@@ -363,15 +383,17 @@ impl ReleaseSyncer {
         let existing_approx_downloads = parse_approx_downloads(&project.downloads);
         let mut content = project.into_content();
 
-        content.latest_version = patch.latest_version;
-        content.updated_at = patch.updated_at;
-        if content
-            .created_at
-            .as_deref()
-            .is_none_or(|d| d.trim().is_empty())
-        {
-            if let Some(created) = patch.created_at {
-                content.created_at = Some(created);
+        if !patch.downloads_only {
+            content.latest_version = patch.latest_version;
+            content.updated_at = patch.updated_at;
+            if content
+                .created_at
+                .as_deref()
+                .is_none_or(|d| d.trim().is_empty())
+            {
+                if let Some(created) = patch.created_at {
+                    content.created_at = Some(created);
+                }
             }
         }
 
@@ -382,21 +404,23 @@ impl ReleaseSyncer {
             }
         }
 
-        if let Some(versions) = patch.minecraft_versions {
-            content.minecraft_versions = versions;
-        }
-        if let Some(display) = patch.display_version {
-            content.display_version = display;
-        }
-        if !is_resource_pack {
-            if let Some(loaders) = patch.mod_loaders {
-                content.mod_loaders = loaders;
+        if !patch.downloads_only {
+            if let Some(versions) = patch.minecraft_versions {
+                content.minecraft_versions = versions;
             }
+            if let Some(display) = patch.display_version {
+                content.display_version = display;
+            }
+            if !is_resource_pack {
+                if let Some(loaders) = patch.mod_loaders {
+                    content.mod_loaders = loaders;
+                }
+            }
+            if let Some(license) = patch.license {
+                content.license = license;
+            }
+            content.latest_release = Some(patch.latest_release);
         }
-        if let Some(license) = patch.license {
-            content.license = license;
-        }
-        content.latest_release = Some(patch.latest_release);
 
         db.update_project(record_id, content)
             .await
@@ -570,5 +594,88 @@ mod tests {
             .expect("INH Auto/CurseForge sync should succeed");
         assert_eq!(inh_cf.latest_release.source, "curseforge");
         assert_eq!(inh_cf.latest_version, "1.9.0b");
+    }
+
+    #[tokio::test]
+    async fn live_global_curseforge_api_key_from_dotenv() {
+        if std::env::var("LIVE_CF_TEST").ok().as_deref() != Some("1") {
+            return;
+        }
+        dotenvy::dotenv().ok();
+        let syncer = ReleaseSyncer::new();
+        assert!(
+            !syncer.curseforge_api_keys.is_empty(),
+            "CURSEFORGE_API_KEY must be set in .env"
+        );
+        let core_count = syncer
+            .curseforge_api_keys
+            .iter()
+            .filter(|k| is_core_api_key(k))
+            .count();
+        println!(
+            "Loaded {} CURSEFORGE_API_KEY entry/entries ({core_count} Core API key)",
+            syncer.curseforge_api_keys.len()
+        );
+        assert!(
+            core_count >= 1,
+            "CURSEFORGE_API_KEY was not recognized as a Core API key ($2a$/$2b$/$2y$); check single-quoting in .env!"
+        );
+
+        let anvil_links = vec![ProjectLink {
+            label: "CurseForge".into(),
+            url: "https://www.curseforge.com/minecraft/mc-mods/no-additional-repair-cost".into(),
+            platform: "curseforge".into(),
+        }];
+        let anvil = syncer
+            .preview_sync(
+                Some("No Additional Repair Cost Anvil"),
+                &anvil_links,
+                None,
+                SyncSourcePreference::CurseForge,
+            )
+            .await
+            .expect("no-additional-repair-cost-anvil CurseForge sync should succeed via global key");
+        println!(
+            "no-additional-repair-cost-anvil -> version={}, downloads={:?}, mc={:?}, display={:?}, source={}",
+            anvil.latest_version,
+            anvil.downloads,
+            anvil.minecraft_versions,
+            anvil.display_version,
+            anvil.latest_release.source
+        );
+        assert_eq!(anvil.latest_release.source, "curseforge");
+        assert!(!anvil.latest_version.is_empty());
+        assert!(anvil.downloads.is_some());
+
+        let ap_links = vec![
+            ProjectLink {
+                label: "CurseForge".into(),
+                url: "https://www.curseforge.com/minecraft/mc-mods/advanced-peripherals".into(),
+                platform: "curseforge".into(),
+            },
+            ProjectLink {
+                label: "Modrinth".into(),
+                url: "https://modrinth.com/mod/advancedperipherals".into(),
+                platform: "modrinth".into(),
+            },
+        ];
+        let ap = syncer
+            .preview_sync(
+                Some("Advanced Peripherals"),
+                &ap_links,
+                None,
+                SyncSourcePreference::Auto,
+            )
+            .await
+            .expect("Advanced Peripherals Auto sync should succeed via global key");
+        println!(
+            "advanced-peripherals -> version={}, downloads={:?}, mc={:?}, display={:?}, source={}",
+            ap.latest_version,
+            ap.downloads,
+            ap.minecraft_versions,
+            ap.display_version,
+            ap.latest_release.source
+        );
+        assert!(ap.downloads.is_some());
     }
 }

@@ -451,7 +451,7 @@ pub(crate) fn iso_date_prefix(raw: &str) -> String {
 }
 
 pub(crate) fn is_core_api_key(token: &str) -> bool {
-    token.starts_with("$2a$") || token.starts_with("$2b$")
+    token.starts_with("$2a$") || token.starts_with("$2b$") || token.starts_with("$2y$")
 }
 
 pub(crate) fn encode_url_param(input: &str) -> String {
