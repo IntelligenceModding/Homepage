@@ -4,4 +4,4 @@ Disallow: /studio
 Disallow: /editor
 Disallow: /login
 
-Sitemap: https://intelligence-modding.de/api/v1/sitemap.xml
+Sitemap: https://staging.intelligence-modding.de/api/v1/sitemap.xml
