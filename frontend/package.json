@@ -19,7 +19,7 @@
     "@primevue/auto-import-resolver": "^5.0.6",
     "@tailwindcss/vite": "^4.3.5",
     "dompurify": "^3.5.1",
-    "marked": "^18.4.0",
+    "marked": "^18.4.1",
     "pinia": "^3.0.4",
     "primeicons": "^8.1.0",
     "primevue": "^4.5.5",
@@ -38,7 +38,7 @@
     "@vue/eslint-config-typescript": "^14.9.0",
     "@vue/tsconfig": "^0.9.1",
     "eslint": "^10.16.0",
-    "eslint-config-prettier": "^10.1.9",
+    "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-oxlint": "~1.60.0",
     "eslint-plugin-vue": "~10.8.0",
     "jiti": "^2.7.0",
@@ -48,7 +48,7 @@
     "typescript": "~6.0.3",
     "vite": "8.1.7",
     "vite-plugin-vue-devtools": "^8.2.1",
-    "vue-tsc": "^3.3.14"
+    "vue-tsc": "^3.4.1"
   },
   "engines": {
     "node": "^20.19.0 || >=22.12.0"

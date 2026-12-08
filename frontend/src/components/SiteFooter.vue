@@ -80,7 +80,7 @@ const footerNav = {
 
     <!-- Footer Columns -->
     <div
-      class="mx-auto flex w-full max-w-3xl flex-col items-start justify-between gap-12 px-6 pt-12 pb-20 md:flex-row"
+      class="mx-auto flex w-full max-w-3xl flex-col items-start justify-between gap-12 px-6 pt-12 pb-12 md:flex-row"
     >
       <!-- Left Brand Column -->
       <div class="flex max-w-xs flex-col items-start">
@@ -147,6 +147,21 @@ const footerNav = {
           </a>
         </div>
       </div>
+    </div>
+
+    <!-- Attribution Bar -->
+    <div class="mx-auto w-full max-w-3xl px-6 py-6 text-center md:text-left">
+      <p class="text-sm text-surface-400">
+        Designed with passion by
+        <a
+          href="https://lunaacoco.de"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="font-medium text-surface-200 underline decoration-surface-600 underline-offset-4 transition-colors hover:text-surface-50 hover:decoration-violet-500"
+        >
+          lunaacoco
+        </a>
+      </p>
     </div>
   </footer>
 </template>
