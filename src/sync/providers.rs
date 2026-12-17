@@ -5,13 +5,15 @@ use log::warn;
 use reqwest::header::AUTHORIZATION;
 use serde::Deserialize;
 
-use crate::definitions::{slugify, today_iso, LatestRelease};
+use crate::api::media::store_image_bytes;
+use crate::definitions::{slugify, today_iso, LatestRelease, ProjectLink};
+use crate::storage::storage_manager::StorageManager;
 use crate::sync::helpers::{
     clean_curseforge_version, curseforge_loader_name, encode_url_param, format_downloads,
     is_core_api_key, iso_date_prefix, normalize_loaders, normalize_mc_versions,
-    parse_rfc3339_millis, parse_stable_mc_tuple, CurseForgeTarget,
+    parse_modrinth_slug_or_id, parse_rfc3339_millis, parse_stable_mc_tuple, CurseForgeTarget,
 };
-use crate::sync::ReleaseSyncer;
+use crate::sync::{ModrinthProjectImport, ReleaseSyncer};
 
 const CURSEFORGE_MINECRAFT_GAME_ID: u32 = 432;
 
@@ -38,9 +40,29 @@ pub(crate) struct SyncedReleasePatch {
 
 #[derive(Deserialize)]
 struct ModrinthProject {
+    #[serde(default)]
+    slug: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    project_type: String,
+    #[serde(default)]
+    icon_url: Option<String>,
     downloads: u64,
     #[serde(default)]
     published: Option<String>,
+    #[serde(default)]
+    updated: Option<String>,
+    #[serde(default)]
+    source_url: Option<String>,
+    #[serde(default)]
+    wiki_url: Option<String>,
+    #[serde(default)]
+    discord_url: Option<String>,
     #[serde(default)]
     game_versions: Vec<String>,
     #[serde(default)]
@@ -329,6 +351,261 @@ impl ReleaseSyncer {
             display_version,
             mod_loaders: (!loaders.is_empty()).then_some(loaders),
             license,
+            latest_release,
+        })
+    }
+
+    async fn download_and_store_icon(
+        &self,
+        icon_url: &str,
+        storage_manager: &StorageManager,
+    ) -> Result<String, String> {
+        let res = self
+            .client
+            .get(icon_url)
+            .send()
+            .await
+            .map_err(|e| format!("failed to download icon: {e}"))?;
+
+        if !res.status().is_success() {
+            return Err(format!("icon URL returned HTTP {}", res.status()));
+        }
+
+        let header_ct = res
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(ToString::to_string);
+
+        let inferred_ct = header_ct.unwrap_or_else(|| {
+            let lower = icon_url.to_ascii_lowercase();
+            if lower.contains(".webp") {
+                "image/webp".to_string()
+            } else if lower.contains(".jpg") || lower.contains(".jpeg") {
+                "image/jpeg".to_string()
+            } else if lower.contains(".gif") {
+                "image/gif".to_string()
+            } else if lower.contains(".svg") {
+                "image/svg+xml".to_string()
+            } else {
+                "image/png".to_string()
+            }
+        });
+
+        let bytes = res
+            .bytes()
+            .await
+            .map_err(|e| format!("failed to read icon bytes: {e}"))?
+            .to_vec();
+
+        store_image_bytes(storage_manager, &inferred_ct, bytes)
+            .await
+            .map(|saved| saved.url)
+            .map_err(|_| "failed to persist imported icon".to_string())
+    }
+
+    pub async fn import_from_modrinth(
+        &self,
+        url_or_slug: &str,
+        storage_manager: &StorageManager,
+    ) -> Result<ModrinthProjectImport, String> {
+        let lookup = parse_modrinth_slug_or_id(url_or_slug).ok_or_else(|| {
+            "Enter a valid Modrinth project URL (e.g. https://modrinth.com/mod/advancedperipherals) or slug".to_string()
+        })?;
+
+        let project_url = format!("https://api.modrinth.com/v2/project/{lookup}");
+        let proj_res = self
+            .client
+            .get(&project_url)
+            .send()
+            .await
+            .map_err(|e| format!("Modrinth project request failed: {e}"))?;
+
+        if !proj_res.status().is_success() {
+            return Err(format!(
+                "Modrinth project '{lookup}' returned HTTP {}",
+                proj_res.status()
+            ));
+        }
+
+        let project_meta: ModrinthProject = proj_res
+            .json()
+            .await
+            .map_err(|e| format!("Invalid Modrinth project JSON: {e}"))?;
+
+        let canonical_slug = if !project_meta.slug.trim().is_empty() {
+            project_meta.slug.trim().to_string()
+        } else {
+            slugify(&project_meta.title)
+        };
+
+        let modrinth_path_type = match project_meta.project_type.to_ascii_lowercase().as_str() {
+            "modpack" => "modpack",
+            "resourcepack" => "resourcepack",
+            "shader" => "shader",
+            "datapack" => "datapack",
+            "plugin" => "plugin",
+            _ => "mod",
+        };
+
+        let mapped_project_type = match modrinth_path_type {
+            "modpack" => "modpack",
+            "resourcepack" => "resource-pack",
+            _ => "mod",
+        };
+
+        // Fetch versions (non-fatal if a newly created project has none yet)
+        let versions_url = format!("https://api.modrinth.com/v2/project/{lookup}/version");
+        let versions: Vec<ModrinthVersion> = match self.client.get(&versions_url).send().await {
+            Ok(res) if res.status().is_success() => res.json().await.unwrap_or_default(),
+            _ => Vec::new(),
+        };
+
+        let chosen = versions
+            .iter()
+            .enumerate()
+            .max_by_key(|(idx, v)| (parse_rfc3339_millis(&v.date_published), Reverse(*idx)))
+            .map(|(_, v)| v);
+
+        let latest_release = chosen.map(|v| {
+            let primary_file = v
+                .files
+                .iter()
+                .find(|f| f.primary)
+                .or_else(|| v.files.first());
+
+            let (download_url, file_name) = match primary_file {
+                Some(f) => (f.url.clone(), f.filename.clone()),
+                None => (
+                    format!(
+                        "https://modrinth.com/{modrinth_path_type}/{canonical_slug}/version/{}",
+                        v.version_number
+                    ),
+                    format!("{canonical_slug}-{}.jar", v.version_number),
+                ),
+            };
+
+            LatestRelease {
+                version_number: v.version_number.clone(),
+                release_type: v.version_type.clone(),
+                published_at: iso_date_prefix(&v.date_published),
+                download_url,
+                file_name,
+                changelog: v.changelog.clone().unwrap_or_default(),
+                source: "modrinth".to_string(),
+                game_versions: v.game_versions.clone(),
+                loaders: normalize_loaders(&v.loaders),
+            }
+        });
+
+        let (mc_buckets, display_version_opt) = normalize_mc_versions(&project_meta.game_versions);
+        let loaders = if mapped_project_type == "resource-pack" {
+            Vec::new()
+        } else {
+            normalize_loaders(&project_meta.loaders)
+        };
+
+        let license = project_meta
+            .license
+            .map(|l| l.id)
+            .filter(|id| !id.is_empty() && id != "LicenseRef-All-Rights-Reserved")
+            .unwrap_or_else(|| "MIT".to_string());
+
+        let created_at = project_meta
+            .published
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(iso_date_prefix)
+            .unwrap_or_else(today_iso);
+
+        let updated_at = latest_release
+            .as_ref()
+            .map(|r| r.published_at.clone())
+            .or_else(|| {
+                project_meta
+                    .updated
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(iso_date_prefix)
+            })
+            .unwrap_or_else(|| created_at.clone());
+
+        let latest_version = latest_release
+            .as_ref()
+            .map(|r| r.version_number.clone())
+            .unwrap_or_else(|| "v1.0.0".to_string());
+
+        // Download and self-host the icon (auto-converts PNG -> WebP)
+        let mut icon_imported = false;
+        let icon = match project_meta
+            .icon_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|u| !u.is_empty())
+        {
+            Some(remote_url) => match self.download_and_store_icon(remote_url, storage_manager).await {
+                Ok(local_url) => {
+                    icon_imported = true;
+                    local_url
+                }
+                Err(err) => {
+                    warn!("Could not self-host Modrinth icon for '{canonical_slug}': {err}");
+                    remote_url.to_string()
+                }
+            },
+            None => "/intelligence_small.webp".to_string(),
+        };
+
+        // Build external links
+        let mut links = vec![ProjectLink {
+            label: "Modrinth".to_string(),
+            url: format!("https://modrinth.com/{modrinth_path_type}/{canonical_slug}"),
+            platform: "modrinth".to_string(),
+        }];
+
+        let mut push_unique_link = |label: &str, raw_url: Option<&str>, platform: &str| {
+            let Some(url) = raw_url.map(str::trim).filter(|u| {
+                !u.is_empty() && (u.starts_with("https://") || u.starts_with("http://"))
+            }) else {
+                return;
+            };
+            if links.iter().any(|existing| existing.url.eq_ignore_ascii_case(url)) {
+                return;
+            }
+            links.push(ProjectLink {
+                label: label.to_string(),
+                url: url.to_string(),
+                platform: platform.to_string(),
+            });
+        };
+
+        if let Some(src) = project_meta.source_url.as_deref() {
+            if src.to_ascii_lowercase().contains("github.com/") {
+                push_unique_link("GitHub", Some(src), "github");
+            } else {
+                push_unique_link("Source", Some(src), "website");
+            }
+        }
+        push_unique_link("Documentation", project_meta.wiki_url.as_deref(), "wiki");
+        push_unique_link("Discord", project_meta.discord_url.as_deref(), "website");
+
+        Ok(ModrinthProjectImport {
+            title: project_meta.title.trim().to_string(),
+            slug: slugify(&canonical_slug),
+            short_description: project_meta.description.trim().to_string(),
+            body_markdown: project_meta.body,
+            project_type: mapped_project_type.to_string(),
+            minecraft_versions: mc_buckets,
+            display_version: display_version_opt.unwrap_or_default(),
+            mod_loaders: loaders,
+            icon,
+            icon_imported,
+            downloads: format_downloads(project_meta.downloads),
+            latest_version,
+            created_at,
+            updated_at,
+            license,
+            links,
             latest_release,
         })
     }

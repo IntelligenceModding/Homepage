@@ -20,6 +20,7 @@ import {
   fetchAuthorUsers,
   fetchBlogPosts,
   fetchProjects,
+  importProjectFromModrinth,
   projectToMarkdown,
   saveBlogPost,
   saveProject,
@@ -55,6 +56,9 @@ const isSaving = ref(false);
 const isSavingAuthor = ref(false);
 const isSyncingRelease = ref(false);
 const isSyncingAll = ref(false);
+const showModrinthImport = ref(false);
+const modrinthImportInput = ref('');
+const isImportingModrinth = ref(false);
 const showProjectTokenInput = ref(false);
 const syncSource = ref<SyncSource>('auto');
 const isDeleting = ref(false);
@@ -758,6 +762,77 @@ async function handleDelete(): Promise<void> {
   }
 }
 
+function openModrinthImport(): void {
+  activeTab.value = 'projects';
+  showModrinthImport.value = true;
+}
+
+async function handleImportFromModrinth(): Promise<void> {
+  const raw = modrinthImportInput.value.trim();
+  if (!raw) {
+    toast.add({
+      severity: 'warn',
+      summary: 'Modrinth URL or slug required',
+      detail: 'Paste a Modrinth project URL or slug to import.',
+      life: 2500,
+    });
+    return;
+  }
+
+  isImportingModrinth.value = true;
+  try {
+    const imported = await importProjectFromModrinth(raw);
+    resetProjectForm();
+    slugTouched.value = true;
+    projectForm.title = imported.title;
+    projectForm.slug = imported.slug;
+    projectForm.shortDescription = imported.shortDescription;
+    projectForm.bodyMarkdown = imported.bodyMarkdown;
+    projectForm.type = imported.type;
+    projectForm.minecraftVersions = formatMcVersionTags(imported.minecraftVersions);
+    projectForm.displayVersion =
+      imported.displayVersion || computeDisplayVersion(projectForm.minecraftVersions) || '';
+    projectForm.modLoaders =
+      imported.type === 'resource-pack' ? [] : [...imported.modLoaders];
+    projectForm.icon = imported.icon || '/intelligence_small.webp';
+    projectForm.downloads = imported.downloads || '0';
+    projectForm.latestVersion = imported.latestVersion || 'v1.0.0';
+    projectForm.createdAt = imported.createdAt;
+    projectForm.updatedAt = imported.updatedAt;
+    projectForm.license = imported.license || 'MIT';
+    projectForm.links =
+      imported.links.length > 0
+        ? imported.links.map((l) => ({ ...l }))
+        : [{ label: 'Modrinth', url: '', platform: 'modrinth' }];
+    projectForm.latestRelease = imported.latestRelease
+      ? { ...imported.latestRelease }
+      : undefined;
+
+    const duplicate = projects.value.some((p) => p.slug === imported.slug);
+    showModrinthImport.value = false;
+    modrinthImportInput.value = '';
+    void router.replace({ path: '/studio/projects/new' });
+
+    toast.add({
+      severity: duplicate ? 'warn' : 'success',
+      summary: `Imported "${imported.title}"`,
+      detail: duplicate
+        ? `Loaded into form (slug "${imported.slug}" already exists — adjust the slug before saving).`
+        : `${imported.iconImported ? 'Icon saved to media, ' : ''}Markdown, links & release loaded. Review and click Save Project.`,
+      life: 4500,
+    });
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Modrinth import failed',
+      detail: err instanceof Error ? err.message : 'Could not import project from Modrinth',
+      life: 4000,
+    });
+  } finally {
+    isImportingModrinth.value = false;
+  }
+}
+
 function handleEditorUploadError(message: string): void {
   toast.add({
     severity: 'error',
@@ -930,6 +1005,16 @@ onMounted(async () => {
             <span>{{ activeTab === 'projects' ? 'New Project' : 'New Blog Post' }}</span>
           </button>
 
+          <button
+            v-if="activeTab === 'projects' && !needsAdminLogin"
+            type="button"
+            class="mt-2.5 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-sky-800 bg-sky-900 px-4 text-sm font-semibold text-surface-50 transition-colors hover:border-violet-800 hover:bg-violet-800 cursor-pointer"
+            @click="openModrinthImport"
+          >
+            <i class="pi pi-download text-xs" aria-hidden="true"/>
+            <span>Import from Modrinth</span>
+          </button>
+
           <input
             v-model="listSearch"
             type="search"
@@ -1070,6 +1155,55 @@ onMounted(async () => {
                   class="inline-flex h-10 items-center justify-center rounded-full bg-violet-800 px-6 text-sm font-semibold text-white violet-glow transition-colors hover:bg-violet-900 disabled:opacity-60 cursor-pointer"
                 >
                   {{ isSaving ? 'Saving...' : 'Save Project' }}
+                </button>
+              </div>
+            </div>
+
+            <!-- One-Time Modrinth Project Import Bar -->
+            <div
+              v-if="showModrinthImport"
+              class="rounded-3xl border border-sky-800 bg-surface-900 p-5"
+            >
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <h3 class="text-base font-semibold text-surface-50">
+                    Import Project from Modrinth
+                  </h3>
+                  <p class="mt-0.5 text-xs text-surface-400">
+                    One-time import of title, Markdown description, icon (saved to media), versions,
+                    loaders, external links, and latest release.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close Modrinth import"
+                  class="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-800 text-surface-400 transition-colors hover:text-surface-50 cursor-pointer"
+                  @click="showModrinthImport = false"
+                >
+                  <i class="pi pi-times text-xs" aria-hidden="true"/>
+                </button>
+              </div>
+
+              <div class="mt-4 flex flex-col sm:flex-row gap-2.5">
+                <input
+                  v-model="modrinthImportInput"
+                  type="text"
+                  placeholder="https://modrinth.com/mod/advancedperipherals or slug"
+                  class="w-full rounded-full border border-surface-700 bg-surface-800 px-4 py-2 text-sm text-surface-50 placeholder:text-surface-500 outline-none focus:border-violet-800"
+                  @keydown.enter.prevent="handleImportFromModrinth"
+                />
+                <button
+                  type="button"
+                  :disabled="isImportingModrinth"
+                  class="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-violet-800 px-5 text-sm font-semibold text-white violet-glow transition-colors hover:bg-violet-900 disabled:opacity-60 cursor-pointer"
+                  @click="handleImportFromModrinth"
+                >
+                  <i
+                    class="pi text-xs"
+                    :class="isImportingModrinth ? 'pi-spin pi-spinner' : 'pi-download'"
+                    aria-hidden="true"
+                  />
+                  <span>{{ isImportingModrinth ? 'Importing...' : 'Import' }}</span>
                 </button>
               </div>
             </div>

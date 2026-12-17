@@ -59,22 +59,52 @@ fn strip_url_query_and_slash(url: &str) -> &str {
 
 pub fn extract_modrinth_slug(links: &[ProjectLink]) -> Option<String> {
     for link in links {
-        let clean = strip_url_query_and_slash(&link.url);
-        let lower = clean.to_ascii_lowercase();
-        if let Some(pos) = lower.find("modrinth.com/") {
-            let rest = &clean[pos + "modrinth.com/".len()..];
-            let segments: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
-            if segments.len() >= 2
-                && matches!(
-                    segments[0].to_ascii_lowercase().as_str(),
-                    "mod" | "modpack" | "resourcepack" | "shader" | "datapack" | "plugin" | "project"
-                )
-            {
-                return Some(segments[1].to_string());
-            }
+        if let Some(slug) = extract_modrinth_slug_from_url(&link.url) {
+            return Some(slug);
         }
     }
     None
+}
+
+pub fn extract_modrinth_slug_from_url(url: &str) -> Option<String> {
+    let clean = strip_url_query_and_slash(url);
+    let lower = clean.to_ascii_lowercase();
+    if let Some(pos) = lower.find("modrinth.com/") {
+        let rest = &clean[pos + "modrinth.com/".len()..];
+        let segments: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
+        if segments.len() >= 2
+            && matches!(
+                segments[0].to_ascii_lowercase().as_str(),
+                "mod" | "modpack" | "resourcepack" | "shader" | "datapack" | "plugin" | "project"
+            )
+        {
+            return Some(segments[1].to_string());
+        }
+    }
+    None
+}
+
+pub fn parse_modrinth_slug_or_id(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    if trimmed.to_ascii_lowercase().contains("modrinth.com/") {
+        return extract_modrinth_slug_from_url(trimmed);
+    }
+
+    let candidate = trimmed.trim_matches('/');
+    if !candidate.is_empty()
+        && candidate.len() <= 128
+        && candidate
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+    {
+        Some(candidate.to_string())
+    } else {
+        None
+    }
 }
 
 pub fn curseforge_category_class_id(category: &str) -> Option<u32> {
@@ -682,5 +712,27 @@ mod tests {
             "fabric".into(),
         ]);
         assert_eq!(loaders, vec!["NeoForge", "Forge", "Fabric"]);
+    }
+
+    #[test]
+    fn parses_modrinth_urls_slugs_and_ids() {
+        assert_eq!(
+            parse_modrinth_slug_or_id("https://modrinth.com/mod/advancedperipherals"),
+            Some("advancedperipherals".to_string())
+        );
+        assert_eq!(
+            parse_modrinth_slug_or_id("https://modrinth.com/resourcepack/better-carpets/?tab=versions"),
+            Some("better-carpets".to_string())
+        );
+        assert_eq!(
+            parse_modrinth_slug_or_id("  thorium-reactors  "),
+            Some("thorium-reactors".to_string())
+        );
+        assert_eq!(
+            parse_modrinth_slug_or_id("SOw6jD6x"),
+            Some("SOw6jD6x".to_string())
+        );
+        assert_eq!(parse_modrinth_slug_or_id("../etc/passwd"), None);
+        assert_eq!(parse_modrinth_slug_or_id(""), None);
     }
 }

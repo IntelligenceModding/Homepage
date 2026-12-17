@@ -8,6 +8,7 @@ use crate::definitions::{
     record_id_key_to_string, ProjectInput, ProjectLink, ProjectResponse, User,
 };
 use crate::storage::database_manager::DatabaseManager;
+use crate::storage::storage_manager::StorageManager;
 use crate::sync::{ReleaseSyncer, SyncSourcePreference};
 
 #[derive(Deserialize)]
@@ -45,6 +46,12 @@ struct PreviewSyncRequest {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct ModrinthImportRequest {
+    url_or_slug: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct UpdateProjectAuthorRequest {
     author_id: Option<String>,
 }
@@ -52,6 +59,7 @@ struct UpdateProjectAuthorRequest {
 pub fn projects_service() -> Scope {
     web::scope("/api/v1/projects")
         .service(projects_get)
+        .service(projects_import_modrinth)
         .service(projects_preview_sync)
         .service(projects_sync_all)
         .service(project_sync_one)
@@ -86,6 +94,23 @@ async fn resolve_optional_project_author_id(
                 }
             }
         }
+    }
+}
+
+#[post("/import/modrinth")]
+async fn projects_import_modrinth(
+    _admin: AdminUser,
+    body: Json<ModrinthImportRequest>,
+    release_syncer: web::Data<ReleaseSyncer>,
+    storage_manager: web::Data<StorageManager>,
+) -> Result<HttpResponse, Error> {
+    let payload = body.into_inner();
+    match release_syncer
+        .import_from_modrinth(&payload.url_or_slug, &storage_manager)
+        .await
+    {
+        Ok(imported) => Ok(HttpResponse::Ok().json(imported)),
+        Err(err) => Ok(HttpResponse::BadGateway().body(err)),
     }
 }
 

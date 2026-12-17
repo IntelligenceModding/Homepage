@@ -70,6 +70,30 @@ pub struct SyncedReleasePreview {
     pub latest_release: LatestRelease,
 }
 
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ModrinthProjectImport {
+    pub title: String,
+    pub slug: String,
+    pub short_description: String,
+    pub body_markdown: String,
+    #[serde(rename = "type")]
+    pub project_type: String,
+    pub minecraft_versions: Vec<String>,
+    pub display_version: String,
+    pub mod_loaders: Vec<String>,
+    pub icon: String,
+    pub icon_imported: bool,
+    pub downloads: String,
+    pub latest_version: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub license: String,
+    pub links: Vec<ProjectLink>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latest_release: Option<LatestRelease>,
+}
+
 impl From<SyncedReleasePatch> for SyncedReleasePreview {
     fn from(patch: SyncedReleasePatch) -> Self {
         Self {

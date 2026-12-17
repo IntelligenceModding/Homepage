@@ -25,11 +25,75 @@ fn convert_png_to_webp(png_bytes: &[u8]) -> Result<Vec<u8>, String> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct MediaUploadResponse {
-    url: String,
-    filename: String,
-    content_type: String,
-    size: usize,
+pub struct MediaUploadResponse {
+    pub url: String,
+    pub filename: String,
+    pub content_type: String,
+    pub size: usize,
+}
+
+pub enum MediaStoreError {
+    UnsupportedType(String),
+    BadRequest(String),
+    TooLarge(String),
+    Internal,
+}
+
+pub async fn store_image_bytes(
+    storage_manager: &StorageManager,
+    raw_content_type: &str,
+    mut bytes: Vec<u8>,
+) -> Result<MediaUploadResponse, MediaStoreError> {
+    let Some((mut ext, mut normalized_ct)) = extension_for_content_type(raw_content_type) else {
+        return Err(MediaStoreError::UnsupportedType(
+            "Only PNG, JPEG, WebP, GIF, and SVG image uploads are supported".to_string(),
+        ));
+    };
+
+    if bytes.is_empty() {
+        return Err(MediaStoreError::BadRequest("Empty upload payload".to_string()));
+    }
+
+    if bytes.len() > MAX_UPLOAD_BYTES {
+        return Err(MediaStoreError::TooLarge("File exceeds 10 MiB limit".to_string()));
+    }
+
+    if normalized_ct == "image/png" {
+        let raw_png = bytes;
+        let converted = tokio::task::spawn_blocking(move || convert_png_to_webp(&raw_png)).await;
+        match converted {
+            Ok(Ok(webp_bytes)) => {
+                bytes = webp_bytes;
+                ext = "webp";
+                normalized_ct = "image/webp";
+            }
+            Ok(Err(err)) => {
+                return Err(MediaStoreError::BadRequest(err));
+            }
+            Err(err) => {
+                error!("PNG to WebP conversion task failed: {err}");
+                return Err(MediaStoreError::Internal);
+            }
+        }
+    }
+
+    let filename = format!("{}.{ext}", Uuid::new_v4());
+    let storage_rel = format!("media/{filename}");
+
+    storage_manager
+        .put(Path::new(&storage_rel), &bytes)
+        .await
+        .map_err(|err| {
+            error!("Failed to store media upload: {err}");
+            MediaStoreError::Internal
+        })?;
+
+    Ok(MediaUploadResponse {
+        url: format!("/api/v1/media/{filename}"),
+        filename,
+        content_type: normalized_ct.to_string(),
+        size: bytes.len(),
+    })
 }
 
 pub fn media_service() -> Scope {
@@ -93,53 +157,19 @@ async fn media_upload(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("image/png");
 
-    let Some((mut ext, mut normalized_ct)) = extension_for_content_type(raw_ct) else {
-        return Ok(HttpResponse::UnsupportedMediaType()
-            .body("Only PNG, JPEG, WebP, GIF, and SVG image uploads are supported"));
-    };
-
-    let mut bytes = match read_bounded_payload(&mut payload, MAX_UPLOAD_BYTES).await {
+    let bytes = match read_bounded_payload(&mut payload, MAX_UPLOAD_BYTES).await {
         Ok(b) => b,
         Err(err) => return Ok(err.into_response("10 MiB")),
     };
 
-    if bytes.is_empty() {
-        return Ok(HttpResponse::BadRequest().body("Empty upload payload"));
-    }
-
-    if normalized_ct == "image/png" {
-        let raw_png = bytes;
-        let converted = tokio::task::spawn_blocking(move || convert_png_to_webp(&raw_png)).await;
-        match converted {
-            Ok(Ok(webp_bytes)) => {
-                bytes = webp_bytes;
-                ext = "webp";
-                normalized_ct = "image/webp";
-            }
-            Ok(Err(err)) => {
-                return Ok(HttpResponse::BadRequest().body(err));
-            }
-            Err(err) => {
-                error!("PNG to WebP conversion task failed: {err}");
-                return Ok(HttpResponse::InternalServerError().finish());
-            }
+    match store_image_bytes(&storage_manager, raw_ct, bytes).await {
+        Ok(saved) => Ok(HttpResponse::Created().json(saved)),
+        Err(MediaStoreError::UnsupportedType(msg)) => {
+            Ok(HttpResponse::UnsupportedMediaType().body(msg))
         }
-    }
-
-    let filename = format!("{}.{ext}", Uuid::new_v4());
-    let storage_rel = format!("media/{filename}");
-
-    match storage_manager.put(Path::new(&storage_rel), &bytes).await {
-        Ok(()) => Ok(HttpResponse::Created().json(MediaUploadResponse {
-            url: format!("/api/v1/media/{filename}"),
-            filename,
-            content_type: normalized_ct.to_string(),
-            size: bytes.len(),
-        })),
-        Err(err) => {
-            error!("Failed to store media upload: {err}");
-            Ok(HttpResponse::InternalServerError().finish())
-        }
+        Err(MediaStoreError::BadRequest(msg)) => Ok(HttpResponse::BadRequest().body(msg)),
+        Err(MediaStoreError::TooLarge(msg)) => Ok(HttpResponse::PayloadTooLarge().body(msg)),
+        Err(MediaStoreError::Internal) => Ok(HttpResponse::InternalServerError().finish()),
     }
 }
 

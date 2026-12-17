@@ -10,6 +10,7 @@ import type {
   Project,
   ProjectInput,
   ProjectLink,
+  ProjectType,
   SyncSource,
 } from '@/types/models';
 
@@ -278,6 +279,43 @@ export async function syncProjectRelease(
     throw new Error(errText || `Release sync failed (HTTP ${previewRes.status})`);
   }
   return (await previewRes.json()) as SyncedReleaseResult;
+}
+
+export interface ModrinthProjectImport {
+  title: string;
+  slug: string;
+  shortDescription: string;
+  bodyMarkdown: string;
+  type: ProjectType;
+  minecraftVersions: string[];
+  displayVersion: string;
+  modLoaders: ModLoader[];
+  icon: string;
+  iconImported: boolean;
+  downloads: string;
+  latestVersion: string;
+  createdAt: string;
+  updatedAt: string;
+  license: string;
+  links: ProjectLink[];
+  latestRelease?: LatestRelease;
+}
+
+export async function importProjectFromModrinth(
+  urlOrSlug: string,
+): Promise<ModrinthProjectImport> {
+  const token = getAuthToken();
+  const response = await requestBackend(
+    'POST',
+    'projects/import/modrinth',
+    { urlOrSlug: urlOrSlug.trim() },
+    token,
+  );
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(errText || `Modrinth import failed (HTTP ${response.status})`);
+  }
+  return (await response.json()) as ModrinthProjectImport;
 }
 
 // ============================================================================
