@@ -9,7 +9,7 @@ use crate::definitions::{
 };
 use crate::storage::database_manager::DatabaseManager;
 use crate::storage::storage_manager::StorageManager;
-use crate::sync::{ReleaseSyncer, SyncSourcePreference};
+use crate::sync::{ReleaseSyncer, SyncFields, SyncSourcePreference};
 
 #[derive(Deserialize)]
 struct ProjectFilterQuery {
@@ -33,6 +33,7 @@ struct SyncProjectRequest {
     links: Option<Vec<ProjectLink>>,
     curseforge_token: Option<String>,
     source: Option<String>,
+    fields: Option<SyncFields>,
 }
 
 #[derive(Deserialize)]
@@ -42,6 +43,7 @@ struct PreviewSyncRequest {
     links: Vec<ProjectLink>,
     curseforge_token: Option<String>,
     source: Option<String>,
+    fields: Option<SyncFields>,
 }
 
 #[derive(Deserialize)]
@@ -119,8 +121,13 @@ async fn projects_preview_sync(
     _admin: AdminUser,
     body: Json<PreviewSyncRequest>,
     release_syncer: web::Data<ReleaseSyncer>,
+    storage_manager: web::Data<StorageManager>,
 ) -> Result<HttpResponse, Error> {
     let payload = body.into_inner();
+    let fields = payload.fields.unwrap_or_default();
+    if !fields.any_selected() {
+        return Ok(HttpResponse::BadRequest().body("Select at least one field to sync"));
+    }
     let pref = SyncSourcePreference::from_opt_str(payload.source.as_deref());
     match release_syncer
         .preview_sync(
@@ -128,6 +135,8 @@ async fn projects_preview_sync(
             &payload.links,
             payload.curseforge_token.as_deref(),
             pref,
+            fields,
+            Some(&storage_manager),
         )
         .await
     {
@@ -421,6 +430,7 @@ async fn project_sync_one(
     body: Option<Json<SyncProjectRequest>>,
     database_manager: web::Data<DatabaseManager>,
     release_syncer: web::Data<ReleaseSyncer>,
+    storage_manager: web::Data<StorageManager>,
 ) -> Result<HttpResponse, Error> {
     let existing = match database_manager.fetch_project(path.into_inner()).await {
         Ok(Some(p)) => p,
@@ -432,6 +442,10 @@ async fn project_sync_one(
     };
 
     let req_body = body.map(Json::into_inner).unwrap_or_default();
+    let fields = req_body.fields.unwrap_or_default();
+    if !fields.any_selected() {
+        return Ok(HttpResponse::BadRequest().body("Select at least one field to sync"));
+    }
     let source_raw = req_body.source.as_deref().or(query.source.as_deref());
     let pref = SyncSourcePreference::from_opt_str(source_raw);
 
@@ -442,6 +456,8 @@ async fn project_sync_one(
             req_body.links,
             req_body.curseforge_token,
             pref,
+            fields,
+            Some(&storage_manager),
         )
         .await
     {

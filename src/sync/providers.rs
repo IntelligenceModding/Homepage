@@ -18,6 +18,10 @@ use crate::sync::{ModrinthProjectImport, ReleaseSyncer};
 const CURSEFORGE_MINECRAFT_GAME_ID: u32 = 432;
 
 pub(crate) struct SyncedReleasePatch {
+    pub title: Option<String>,
+    pub short_description: Option<String>,
+    pub body_markdown: Option<String>,
+    pub icon_url: Option<String>,
     pub latest_version: String,
     pub created_at: Option<String>,
     pub updated_at: String,
@@ -32,6 +36,10 @@ pub(crate) struct SyncedReleasePatch {
     pub mod_loaders: Option<Vec<String>>,
     pub license: Option<String>,
     pub latest_release: LatestRelease,
+}
+
+fn non_empty_trimmed(raw: Option<String>) -> Option<String> {
+    raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
 // ============================================================================
@@ -99,6 +107,14 @@ struct ModrinthFile {
 }
 
 #[derive(Deserialize)]
+struct GitHubRepo {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct GitHubRelease {
     tag_name: String,
     #[serde(default)]
@@ -138,6 +154,12 @@ struct CurseForgeMod {
     id: u64,
     slug: String,
     #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    summary: Option<String>,
+    #[serde(default)]
+    logo: Option<CurseForgeModLogo>,
+    #[serde(default)]
     date_created: Option<String>,
     #[serde(default)]
     download_count: u64,
@@ -147,6 +169,13 @@ struct CurseForgeMod {
     latest_files: Vec<CurseForgeFile>,
     #[serde(default)]
     latest_files_indexes: Vec<CurseForgeFileIndex>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CurseForgeModLogo {
+    #[serde(default)]
+    url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -196,6 +225,14 @@ struct CurseForgeAuthorProject {
 #[derive(Deserialize)]
 struct CfWidgetProject {
     id: u64,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    summary: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    thumbnail: Option<String>,
     #[serde(default)]
     created_at: Option<String>,
     #[serde(default)]
@@ -338,6 +375,10 @@ impl ReleaseSyncer {
             .map(iso_date_prefix);
 
         Ok(SyncedReleasePatch {
+            title: non_empty_trimmed(Some(project_meta.title)),
+            short_description: non_empty_trimmed(Some(project_meta.description)),
+            body_markdown: non_empty_trimmed(Some(project_meta.body)),
+            icon_url: non_empty_trimmed(project_meta.icon_url),
             latest_version: chosen.version_number.clone(),
             created_at,
             updated_at: published_at,
@@ -355,7 +396,7 @@ impl ReleaseSyncer {
         })
     }
 
-    async fn download_and_store_icon(
+    pub(crate) async fn download_and_store_icon(
         &self,
         icon_url: &str,
         storage_manager: &StorageManager,
@@ -703,8 +744,29 @@ impl ReleaseSyncer {
         &self,
         target: &CurseForgeTarget,
         token: &str,
+        fetch_description: bool,
     ) -> Result<SyncedReleasePatch, String> {
         let cf_mod = self.lookup_curseforge_core_mod(target, token).await?;
+
+        let body_markdown = if fetch_description {
+            let desc_url = format!("https://api.curseforge.com/v1/mods/{}/description", cf_mod.id);
+            match self
+                .client
+                .get(&desc_url)
+                .header("x-api-key", token)
+                .send()
+                .await
+            {
+                Ok(res) if res.status().is_success() => res
+                    .json::<CurseForgeDataResponse<String>>()
+                    .await
+                    .ok()
+                    .and_then(|w| non_empty_trimmed(Some(w.data))),
+                _ => None,
+            }
+        } else {
+            None
+        };
 
         let files_url = format!(
             "https://api.curseforge.com/v1/mods/{}/files?pageSize=20",
@@ -823,6 +885,10 @@ impl ReleaseSyncer {
             .map(iso_date_prefix);
 
         Ok(SyncedReleasePatch {
+            title: non_empty_trimmed(cf_mod.name),
+            short_description: non_empty_trimmed(cf_mod.summary),
+            body_markdown,
+            icon_url: non_empty_trimmed(cf_mod.logo.and_then(|l| l.url)),
             latest_version: version_number,
             created_at,
             updated_at: published_at,
@@ -1001,6 +1067,10 @@ impl ReleaseSyncer {
             .map(iso_date_prefix);
 
         Ok(SyncedReleasePatch {
+            title: non_empty_trimmed(widget.title),
+            short_description: non_empty_trimmed(widget.summary),
+            body_markdown: non_empty_trimmed(widget.description),
+            icon_url: non_empty_trimmed(widget.thumbnail),
             latest_version: version_number,
             created_at,
             updated_at: published_at,
@@ -1023,11 +1093,15 @@ impl ReleaseSyncer {
         project_title: &str,
         target: &CurseForgeTarget,
         tokens: &[String],
+        fetch_description: bool,
     ) -> Result<SyncedReleasePatch, String> {
         let mut auth_error: Option<String> = None;
 
         for token in tokens.iter().filter(|t| is_core_api_key(t)) {
-            match self.fetch_from_curseforge_core(target, token).await {
+            match self
+                .fetch_from_curseforge_core(target, token, fetch_description)
+                .await
+            {
                 Ok(patch) => return Ok(patch),
                 Err(err) => auth_error = Some(err),
             }
@@ -1050,6 +1124,10 @@ impl ReleaseSyncer {
                                 author_proj.id, author_proj.slug, author_proj.total_downloads
                             );
                             return Ok(SyncedReleasePatch {
+                                title: non_empty_trimmed(Some(author_proj.name)),
+                                short_description: None,
+                                body_markdown: None,
+                                icon_url: None,
                                 latest_version: String::new(),
                                 created_at: None,
                                 updated_at: today_iso(),
@@ -1113,6 +1191,8 @@ impl ReleaseSyncer {
         &self,
         owner: &str,
         repo: &str,
+        fetch_metadata: bool,
+        fetch_description: bool,
     ) -> Result<SyncedReleasePatch, String> {
         let list_url = format!("https://api.github.com/repos/{owner}/{repo}/releases?per_page=30");
         let mut req = self.client.get(&list_url);
@@ -1206,7 +1286,48 @@ impl ReleaseSyncer {
             loaders: vec![],
         };
 
+        let (title, short_description) = if fetch_metadata {
+            let repo_url = format!("https://api.github.com/repos/{owner}/{repo}");
+            let mut repo_req = self.client.get(&repo_url);
+            if let Some(ref token) = self.github_token {
+                repo_req = repo_req.header(AUTHORIZATION, format!("Bearer {token}"));
+            }
+            match repo_req.send().await {
+                Ok(r) if r.status().is_success() => r
+                    .json::<GitHubRepo>()
+                    .await
+                    .map(|m| (non_empty_trimmed(m.name), non_empty_trimmed(m.description)))
+                    .unwrap_or((None, None)),
+                _ => (None, None),
+            }
+        } else {
+            (None, None)
+        };
+
+        let body_markdown = if fetch_description {
+            let readme_url = format!("https://api.github.com/repos/{owner}/{repo}/readme");
+            let mut readme_req = self
+                .client
+                .get(&readme_url)
+                .header(reqwest::header::ACCEPT, "application/vnd.github.raw+json");
+            if let Some(ref token) = self.github_token {
+                readme_req = readme_req.header(AUTHORIZATION, format!("Bearer {token}"));
+            }
+            match readme_req.send().await {
+                Ok(r) if r.status().is_success() => {
+                    r.text().await.ok().and_then(|t| non_empty_trimmed(Some(t)))
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+
         Ok(SyncedReleasePatch {
+            title,
+            short_description,
+            body_markdown,
+            icon_url: None,
             latest_version: release.tag_name,
             created_at: None,
             updated_at: published_at,

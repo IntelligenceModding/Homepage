@@ -195,7 +195,19 @@ export async function deleteProject(slugOrId: string): Promise<void> {
 // Release & Download Sync
 // ============================================================================
 
+export interface SyncFields {
+  description: boolean;
+  titleAndSummary: boolean;
+  releases: boolean;
+  downloads: boolean;
+  icon: boolean;
+}
+
 export interface SyncedReleaseResult {
+  title?: string;
+  shortDescription?: string;
+  bodyMarkdown?: string;
+  icon?: string;
   latestVersion: string;
   createdAt?: string;
   updatedAt: string;
@@ -204,7 +216,7 @@ export interface SyncedReleaseResult {
   displayVersion?: string;
   modLoaders?: ModLoader[];
   license?: string;
-  latestRelease: LatestRelease;
+  latestRelease?: LatestRelease;
 }
 
 export async function syncAllProjects(
@@ -228,7 +240,7 @@ export async function syncProjectRelease(
   links: ProjectLink[],
   existingSlug?: string,
   source: SyncSource = 'auto',
-  options?: { title?: string; curseforgeToken?: string },
+  options?: { title?: string; curseforgeToken?: string; fields?: SyncFields },
 ): Promise<SyncedReleaseResult> {
   const token = getAuthToken();
   if (existingSlug) {
@@ -239,18 +251,20 @@ export async function syncProjectRelease(
         links,
         source,
         ...(options?.curseforgeToken ? { curseforgeToken: options.curseforgeToken } : {}),
+        ...(options?.fields ? { fields: options.fields } : {}),
       },
       token,
     );
     if (!response.ok) {
       const errText = await response.text().catch(() => '');
-      throw new Error(errText || `Release sync failed (HTTP ${response.status})`);
+      throw new Error(errText || `Sync failed (HTTP ${response.status})`);
     }
     const updated = (await response.json()) as Project;
-    if (!updated.latestRelease) {
-      throw new Error('Backend synced project without release details');
-    }
     return {
+      title: updated.title,
+      shortDescription: updated.shortDescription,
+      bodyMarkdown: updated.bodyMarkdown,
+      icon: updated.icon,
       latestVersion: updated.latestVersion,
       createdAt: updated.createdAt,
       updatedAt: updated.updatedAt,
@@ -271,12 +285,13 @@ export async function syncProjectRelease(
       links,
       source,
       ...(options?.curseforgeToken ? { curseforgeToken: options.curseforgeToken } : {}),
+      ...(options?.fields ? { fields: options.fields } : {}),
     },
     token,
   );
   if (!previewRes.ok) {
     const errText = await previewRes.text().catch(() => '');
-    throw new Error(errText || `Release sync failed (HTTP ${previewRes.status})`);
+    throw new Error(errText || `Sync failed (HTTP ${previewRes.status})`);
   }
   return (await previewRes.json()) as SyncedReleaseResult;
 }

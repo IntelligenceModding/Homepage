@@ -1,6 +1,7 @@
 import type { BlogCategory, FilterGroup, ModLoader, ProjectType } from '@/types/models';
 
 export const MC_VERSIONS: string[] = [
+  '26.4',
   '26.3',
   '26.2',
   '26.1',

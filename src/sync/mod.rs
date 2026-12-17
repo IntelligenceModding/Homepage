@@ -6,15 +6,53 @@ use std::time::Duration;
 
 use log::{info, warn};
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, USER_AGENT};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::definitions::{LatestRelease, ProjectLink, ProjectRecord};
 use crate::storage::database_manager::DatabaseManager;
+use crate::storage::storage_manager::StorageManager;
 pub use crate::sync::helpers::*;
 use crate::sync::providers::SyncedReleasePatch;
 
 const DEFAULT_USER_AGENT: &str =
     "IntelligenceModding/homepage (https://github.com/IntelligenceModding)";
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncFields {
+    #[serde(default)]
+    pub description: bool,
+    #[serde(default)]
+    pub title_and_summary: bool,
+    #[serde(default = "default_true")]
+    pub releases: bool,
+    #[serde(default = "default_true")]
+    pub downloads: bool,
+    #[serde(default)]
+    pub icon: bool,
+}
+
+impl Default for SyncFields {
+    fn default() -> Self {
+        Self {
+            description: false,
+            title_and_summary: false,
+            releases: true,
+            downloads: true,
+            icon: false,
+        }
+    }
+}
+
+impl SyncFields {
+    pub fn any_selected(self) -> bool {
+        self.description || self.title_and_summary || self.releases || self.downloads || self.icon
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SyncSourcePreference {
@@ -53,6 +91,14 @@ pub struct SyncSummary {
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncedReleasePreview {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub short_description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body_markdown: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     pub latest_version: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
@@ -94,17 +140,27 @@ pub struct ModrinthProjectImport {
     pub latest_release: Option<LatestRelease>,
 }
 
-impl From<SyncedReleasePatch> for SyncedReleasePreview {
-    fn from(patch: SyncedReleasePatch) -> Self {
+impl SyncedReleasePreview {
+    fn from_patch(patch: SyncedReleasePatch, fields: SyncFields, resolved_icon: Option<String>) -> Self {
         Self {
+            title: fields.title_and_summary.then_some(patch.title).flatten(),
+            short_description: fields
+                .title_and_summary
+                .then_some(patch.short_description)
+                .flatten(),
+            body_markdown: fields.description.then_some(patch.body_markdown).flatten(),
+            icon: fields.icon.then_some(resolved_icon).flatten(),
             latest_version: patch.latest_version,
             created_at: patch.created_at,
             updated_at: patch.updated_at,
-            downloads: patch.downloads,
-            minecraft_versions: patch.minecraft_versions,
-            display_version: patch.display_version,
-            mod_loaders: patch.mod_loaders,
-            license: patch.license,
+            downloads: fields.downloads.then_some(patch.downloads).flatten(),
+            minecraft_versions: fields
+                .releases
+                .then_some(patch.minecraft_versions)
+                .flatten(),
+            display_version: fields.releases.then_some(patch.display_version).flatten(),
+            mod_loaders: fields.releases.then_some(patch.mod_loaders).flatten(),
+            license: fields.releases.then_some(patch.license).flatten(),
             latest_release: patch.latest_release,
         }
     }
@@ -168,6 +224,16 @@ impl ReleaseSyncer {
         }
 
         let license = mr.license.clone().or_else(|| cf.license.clone());
+        let title = mr.title.clone().or_else(|| cf.title.clone());
+        let short_description = mr
+            .short_description
+            .clone()
+            .or_else(|| cf.short_description.clone());
+        let body_markdown = mr
+            .body_markdown
+            .clone()
+            .or_else(|| cf.body_markdown.clone());
+        let icon_url = mr.icon_url.clone().or_else(|| cf.icon_url.clone());
         let earliest_created = match (mr.created_at.as_deref(), cf.created_at.as_deref()) {
             (Some(a), Some(b)) => Some(a.min(b).to_string()),
             (Some(a), None) => Some(a.to_string()),
@@ -190,6 +256,10 @@ impl ReleaseSyncer {
         if winner.latest_release.changelog.trim().is_empty() && !mr_changelog.trim().is_empty() {
             winner.latest_release.changelog = mr_changelog;
         }
+        winner.title = title;
+        winner.short_description = short_description;
+        winner.body_markdown = body_markdown;
+        winner.icon_url = icon_url;
         winner.created_at = earliest_created;
         winner.raw_downloads = Some(total_downloads);
         winner.downloads = Some(format_downloads(total_downloads));
@@ -215,6 +285,7 @@ impl ReleaseSyncer {
         links: &[ProjectLink],
         project_cf_token: Option<&str>,
         preference: SyncSourcePreference,
+        fields: SyncFields,
     ) -> Result<SyncedReleasePatch, String> {
         let mut cf_tokens = project_cf_token.map(split_tokens).unwrap_or_default();
         for global_key in &self.curseforge_api_keys {
@@ -230,7 +301,7 @@ impl ReleaseSyncer {
                         .to_string()
                 })?;
                 let mut cf_patch = self
-                    .fetch_from_curseforge(project_title, &target, &cf_tokens)
+                    .fetch_from_curseforge(project_title, &target, &cf_tokens, fields.description)
                     .await?;
                 if let Some(mr_slug) = extract_modrinth_slug(links) {
                     match self.fetch_from_modrinth(&mr_slug).await {
@@ -260,19 +331,21 @@ impl ReleaseSyncer {
                 let mr_slug = extract_modrinth_slug(links)
                     .ok_or_else(|| "Project has no Modrinth project link".to_string())?;
                 let mut mr_patch = self.fetch_from_modrinth(&mr_slug).await?;
-                if let Some(target) = extract_curseforge_project(links) {
-                    match self
-                        .fetch_from_curseforge(project_title, &target, &cf_tokens)
-                        .await
-                    {
-                        Ok(cf_patch) => {
-                            let total = mr_patch.raw_downloads.unwrap_or(0)
-                                + cf_patch.raw_downloads.unwrap_or(0);
-                            mr_patch.raw_downloads = Some(total);
-                            mr_patch.downloads = Some(format_downloads(total));
-                        }
-                        Err(_) => {
-                            mr_patch.partial_downloads = true;
+                if fields.downloads {
+                    if let Some(target) = extract_curseforge_project(links) {
+                        match self
+                            .fetch_from_curseforge(project_title, &target, &cf_tokens, false)
+                            .await
+                        {
+                            Ok(cf_patch) => {
+                                let total = mr_patch.raw_downloads.unwrap_or(0)
+                                    + cf_patch.raw_downloads.unwrap_or(0);
+                                mr_patch.raw_downloads = Some(total);
+                                mr_patch.downloads = Some(format_downloads(total));
+                            }
+                            Err(_) => {
+                                mr_patch.partial_downloads = true;
+                            }
                         }
                     }
                 }
@@ -281,7 +354,13 @@ impl ReleaseSyncer {
             SyncSourcePreference::GitHub => {
                 let (owner, repo) = extract_github_repo(links)
                     .ok_or_else(|| "Project has no GitHub repository link".to_string())?;
-                self.fetch_from_github(&owner, &repo).await
+                self.fetch_from_github(
+                    &owner,
+                    &repo,
+                    fields.title_and_summary,
+                    fields.description,
+                )
+                .await
             }
             SyncSourcePreference::Auto => {
                 let mut last_err = None;
@@ -301,11 +380,18 @@ impl ReleaseSyncer {
                     }
                 }
 
+                // Only fetch CurseForge HTML description if requested and Modrinth didn't already supply one.
+                let need_cf_desc = fields.description
+                    && mr_patch
+                        .as_ref()
+                        .and_then(|p| p.body_markdown.as_ref())
+                        .is_none();
+
                 // Always attempt CurseForge lookup when linked so CurseForge downloads and releases
                 // are combined (via Author token, Core API key, or public CFWidget mirror).
                 if let Some(ref target) = has_cf {
                     match self
-                        .fetch_from_curseforge(project_title, target, &cf_tokens)
+                        .fetch_from_curseforge(project_title, target, &cf_tokens, need_cf_desc)
                         .await
                     {
                         Ok(found) => cf_patch = Some(found),
@@ -336,7 +422,15 @@ impl ReleaseSyncer {
                     }
                     (None, None) => {
                         if let Some((owner, repo)) = extract_github_repo(links) {
-                            match self.fetch_from_github(&owner, &repo).await {
+                            match self
+                                .fetch_from_github(
+                                    &owner,
+                                    &repo,
+                                    fields.title_and_summary,
+                                    fields.description,
+                                )
+                                .await
+                            {
                                 Ok(found) => return Ok(found),
                                 Err(err) => {
                                     warn!("GitHub sync failed for '{slug_for_log}': {err}");
@@ -355,12 +449,32 @@ impl ReleaseSyncer {
         }
     }
 
+    async fn resolve_synced_icon(
+        &self,
+        icon_url: Option<&str>,
+        storage: Option<&StorageManager>,
+    ) -> Option<String> {
+        let url = icon_url?.trim();
+        if url.is_empty() {
+            return None;
+        }
+        if let Some(store) = storage {
+            match self.download_and_store_icon(url, store).await {
+                Ok(local_url) => return Some(local_url),
+                Err(err) => warn!("Failed to import synced icon '{url}': {err}; keeping remote URL"),
+            }
+        }
+        Some(url.to_string())
+    }
+
     pub async fn preview_sync(
         &self,
         title: Option<&str>,
         links: &[ProjectLink],
         curseforge_token: Option<&str>,
         preference: SyncSourcePreference,
+        fields: SyncFields,
+        storage: Option<&StorageManager>,
     ) -> Result<SyncedReleasePreview, String> {
         let patch = self
             .resolve_patch_for_links(
@@ -369,9 +483,16 @@ impl ReleaseSyncer {
                 links,
                 curseforge_token,
                 preference,
+                fields,
             )
             .await?;
-        Ok(SyncedReleasePreview::from(patch))
+        let resolved_icon = if fields.icon {
+            self.resolve_synced_icon(patch.icon_url.as_deref(), storage)
+                .await
+        } else {
+            None
+        };
+        Ok(SyncedReleasePreview::from_patch(patch, fields, resolved_icon))
     }
 
     pub async fn sync_project_with_source(
@@ -381,6 +502,8 @@ impl ReleaseSyncer {
         links_override: Option<Vec<ProjectLink>>,
         token_override: Option<String>,
         preference: SyncSourcePreference,
+        fields: SyncFields,
+        storage: Option<&StorageManager>,
     ) -> Result<ProjectRecord, String> {
         if let Some(override_links) = links_override.filter(|l| !l.is_empty()) {
             project.links = override_links;
@@ -399,15 +522,49 @@ impl ReleaseSyncer {
                 &project.links,
                 project.curseforge_token.as_deref(),
                 preference,
+                fields,
             )
             .await?;
+
+        let resolved_icon = if fields.icon {
+            self.resolve_synced_icon(patch.icon_url.as_deref(), storage)
+                .await
+        } else {
+            None
+        };
 
         let record_id = project.id.clone();
         let is_resource_pack = project.project_type == "resource-pack";
         let existing_approx_downloads = parse_approx_downloads(&project.downloads);
         let mut content = project.into_content();
 
-        if !patch.downloads_only {
+        if fields.title_and_summary {
+            if let Some(title) = patch.title {
+                content.title = title;
+            }
+            if let Some(summary) = patch.short_description {
+                content.short_description = summary;
+            }
+        }
+
+        if fields.description {
+            if let Some(body) = patch.body_markdown {
+                content.long_description = body
+                    .split("\n\n")
+                    .map(|p| p.trim().to_string())
+                    .filter(|p| !p.is_empty())
+                    .collect();
+                content.body_markdown = body;
+            }
+        }
+
+        if fields.icon {
+            if let Some(icon) = resolved_icon {
+                content.icon = icon;
+            }
+        }
+
+        if fields.releases && !patch.downloads_only {
             content.latest_version = patch.latest_version;
             content.updated_at = patch.updated_at;
             if content
@@ -419,16 +576,6 @@ impl ReleaseSyncer {
                     content.created_at = Some(created);
                 }
             }
-        }
-
-        // Update downloads whenever all linked platforms succeeded, or when a partial fetch exceeds existing count
-        if let (Some(raw_dl), Some(formatted_dl)) = (patch.raw_downloads, patch.downloads) {
-            if !patch.partial_downloads || raw_dl >= existing_approx_downloads {
-                content.downloads = formatted_dl;
-            }
-        }
-
-        if !patch.downloads_only {
             if let Some(versions) = patch.minecraft_versions {
                 content.minecraft_versions = versions;
             }
@@ -444,6 +591,15 @@ impl ReleaseSyncer {
                 content.license = license;
             }
             content.latest_release = Some(patch.latest_release);
+        }
+
+        // Update downloads whenever all linked platforms succeeded, or when a partial fetch exceeds existing count
+        if fields.downloads {
+            if let (Some(raw_dl), Some(formatted_dl)) = (patch.raw_downloads, patch.downloads) {
+                if !patch.partial_downloads || raw_dl >= existing_approx_downloads {
+                    content.downloads = formatted_dl;
+                }
+            }
         }
 
         db.update_project(record_id, content)
@@ -491,7 +647,15 @@ impl ReleaseSyncer {
 
             let slug = project.slug.clone();
             match self
-                .sync_project_with_source(db, project, None, None, preference)
+                .sync_project_with_source(
+                    db,
+                    project,
+                    None,
+                    None,
+                    preference,
+                    SyncFields::default(),
+                    None,
+                )
                 .await
             {
                 Ok(updated) => {
@@ -583,6 +747,8 @@ mod tests {
                 &ap_links,
                 Some(&token),
                 SyncSourcePreference::CurseForge,
+                SyncFields::default(),
+                None,
             )
             .await
             .expect("AP CurseForge sync should succeed");
@@ -595,6 +761,8 @@ mod tests {
                 &ap_links,
                 Some(&token),
                 SyncSourcePreference::Auto,
+                SyncFields::default(),
+                None,
             )
             .await
             .expect("AP Auto sync should succeed");
@@ -613,6 +781,8 @@ mod tests {
                 &inh_links,
                 Some(&token),
                 SyncSourcePreference::Auto,
+                SyncFields::default(),
+                None,
             )
             .await
             .expect("INH Auto/CurseForge sync should succeed");
@@ -656,6 +826,8 @@ mod tests {
                 &anvil_links,
                 None,
                 SyncSourcePreference::CurseForge,
+                SyncFields::default(),
+                None,
             )
             .await
             .expect("no-additional-repair-cost-anvil CurseForge sync should succeed via global key");
@@ -689,6 +861,8 @@ mod tests {
                 &ap_links,
                 None,
                 SyncSourcePreference::Auto,
+                SyncFields::default(),
+                None,
             )
             .await
             .expect("Advanced Peripherals Auto sync should succeed via global key");

@@ -4,6 +4,7 @@ import {useRoute, useRouter} from 'vue-router';
 import {useToast} from 'primevue/usetoast';
 import SiteNavbar from '@/components/SiteNavbar.vue';
 import MarkdownEditor from '@/components/MarkdownEditor.vue';
+import ProjectSyncMenu from '@/components/ProjectSyncMenu.vue';
 import ThemedSelect, {type SelectOption} from '@/components/ThemedSelect.vue';
 import {
   BLOG_CATEGORIES,
@@ -27,6 +28,7 @@ import {
   slugify,
   syncAllProjects,
   syncProjectRelease,
+  type SyncFields,
   updateProjectAuthor,
   uploadMediaFile,
 } from '@/services/contentService';
@@ -61,6 +63,13 @@ const modrinthImportInput = ref('');
 const isImportingModrinth = ref(false);
 const showProjectTokenInput = ref(false);
 const syncSource = ref<SyncSource>('auto');
+const syncFields = ref<SyncFields>({
+  description: false,
+  titleAndSummary: false,
+  releases: true,
+  downloads: true,
+  icon: false,
+});
 const isDeleting = ref(false);
 const confirmDelete = ref(false);
 const listSearch = ref('');
@@ -657,8 +666,25 @@ async function handleSyncRelease(): Promise<void> {
     toast.add({
       severity: 'warn',
       summary: 'Admin sign-in required',
-      detail: 'Sign in with an admin account to sync releases.',
+      detail: 'Sign in with an admin account to sync project data.',
       life: 3500,
+    });
+    return;
+  }
+
+  const fields: SyncFields = { ...syncFields.value };
+  if (
+    !fields.description &&
+    !fields.titleAndSummary &&
+    !fields.releases &&
+    !fields.downloads &&
+    !fields.icon
+  ) {
+    toast.add({
+      severity: 'warn',
+      summary: 'No fields selected',
+      detail: 'Choose at least one field to sync.',
+      life: 3000,
     });
     return;
   }
@@ -673,38 +699,79 @@ async function handleSyncRelease(): Promise<void> {
       {
         title: projectForm.title.trim() || undefined,
         curseforgeToken: projectForm.curseforgeToken.trim() || undefined,
+        fields,
       },
     );
 
-    projectForm.latestVersion = result.latestVersion;
-    if (result.createdAt && !projectForm.createdAt) projectForm.createdAt = result.createdAt;
-    projectForm.updatedAt = result.updatedAt;
-    if (result.downloads) projectForm.downloads = result.downloads;
-    if (result.minecraftVersions && result.minecraftVersions.length > 0) {
-      projectForm.minecraftVersions = result.minecraftVersions;
+    const syncedLabels: string[] = [];
+
+    if (fields.titleAndSummary) {
+      if (result.title) {
+        projectForm.title = result.title;
+        if (!editingProjectSlug.value && !slugTouched.value) {
+          projectForm.slug = slugify(result.title);
+        }
+      }
+      if (result.shortDescription) {
+        projectForm.shortDescription = result.shortDescription;
+      }
+      syncedLabels.push('title & short description');
     }
-    if (result.displayVersion) projectForm.displayVersion = result.displayVersion;
-    if (projectForm.type !== 'resource-pack' && result.modLoaders && result.modLoaders.length > 0) {
-      projectForm.modLoaders = result.modLoaders;
+
+    if (fields.description) {
+      if (result.bodyMarkdown) {
+        projectForm.bodyMarkdown = result.bodyMarkdown;
+      }
+      syncedLabels.push('description');
     }
-    if (result.license) projectForm.license = result.license;
-    projectForm.latestRelease = result.latestRelease;
+
+    if (fields.icon) {
+      if (result.icon) {
+        projectForm.icon = result.icon;
+      }
+      syncedLabels.push('title picture');
+    }
+
+    if (fields.releases) {
+      projectForm.latestVersion = result.latestVersion;
+      if (result.createdAt && !projectForm.createdAt) projectForm.createdAt = result.createdAt;
+      projectForm.updatedAt = result.updatedAt;
+      if (result.minecraftVersions && result.minecraftVersions.length > 0) {
+        projectForm.minecraftVersions = result.minecraftVersions;
+      }
+      if (result.displayVersion) projectForm.displayVersion = result.displayVersion;
+      if (projectForm.type !== 'resource-pack' && result.modLoaders && result.modLoaders.length > 0) {
+        projectForm.modLoaders = result.modLoaders;
+      }
+      if (result.license) projectForm.license = result.license;
+      if (result.latestRelease) projectForm.latestRelease = result.latestRelease;
+      syncedLabels.push('releases');
+    }
+
+    if (fields.downloads) {
+      if (result.downloads) projectForm.downloads = result.downloads;
+      syncedLabels.push('downloads');
+    }
 
     if (editingProjectSlug.value) {
       projects.value = await fetchProjects();
     }
 
+    const sourceName = result.latestRelease?.source
+      ? formatSyncSourceLabel(result.latestRelease.source)
+      : formatSyncSourceLabel(syncSource.value);
+
     toast.add({
       severity: 'success',
-      summary: `Synced from ${formatSyncSourceLabel(result.latestRelease.source)}`,
-      detail: `Latest release ${result.latestVersion} (${projectForm.downloads} downloads) loaded.`,
+      summary: `Synced from ${sourceName}`,
+      detail: `Updated ${syncedLabels.join(', ')}.`,
       life: 3500,
     });
   } catch (err) {
     toast.add({
       severity: 'error',
-      summary: 'Release sync failed',
-      detail: err instanceof Error ? err.message : 'Could not fetch latest release',
+      summary: 'Sync failed',
+      detail: err instanceof Error ? err.message : 'Could not sync project data',
       life: 4000,
     });
   } finally {
@@ -1108,28 +1175,13 @@ onMounted(async () => {
               </div>
 
               <div class="flex flex-wrap items-center gap-2.5">
-                <div
-                  class="inline-flex items-center rounded-full border border-sky-800 bg-surface-900 p-0.5">
-                  <ThemedSelect
-                    v-model="syncSource"
-                    :options="syncSourceOptions"
-                    aria-label="Release sync source"
-                    variant="pill"
-                  />
-                  <button
-                    type="button"
-                    :disabled="isSyncingRelease"
-                    class="inline-flex h-8.5 items-center justify-center gap-1.5 rounded-full bg-sky-900 px-3.5 text-xs font-semibold text-surface-50 transition-colors hover:bg-violet-800 disabled:opacity-60 cursor-pointer"
-                    @click="handleSyncRelease"
-                  >
-                    <i
-                      class="pi text-xs"
-                      :class="isSyncingRelease ? 'pi-spin pi-spinner' : 'pi-sync'"
-                      aria-hidden="true"
-                    />
-                    <span>{{ isSyncingRelease ? 'Syncing...' : 'Sync Release' }}</span>
-                  </button>
-                </div>
+                <ProjectSyncMenu
+                  v-model:source="syncSource"
+                  v-model:fields="syncFields"
+                  :source-options="syncSourceOptions"
+                  :is-syncing="isSyncingRelease"
+                  @sync="handleSyncRelease"
+                />
 
                 <router-link
                   v-if="editingProjectSlug"
