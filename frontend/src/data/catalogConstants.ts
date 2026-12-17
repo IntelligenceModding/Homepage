@@ -34,4 +34,11 @@ export const PROJECT_TYPE_OPTIONS: { label: string; value: ProjectType }[] = [
   { label: 'Resource Packs', value: 'resource-pack' },
 ];
 
-export const BLOG_CATEGORIES: BlogCategory[] = ['Concepts', 'Coding', 'Releases', 'Design'];
+export const BLOG_CATEGORIES: BlogCategory[] = [
+  'Concepts',
+  'Coding',
+  'Releases',
+  'Design',
+  'Website',
+  'Personal',
+];

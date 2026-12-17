@@ -2,7 +2,7 @@ export type ProjectType = 'mod' | 'modpack' | 'resource-pack';
 
 export type ModLoader = 'Forge' | 'NeoForge' | 'Fabric' | 'Quilt';
 
-export type BlogCategory = 'Concepts' | 'Coding' | 'Releases' | 'Design';
+export type BlogCategory = 'Concepts' | 'Coding' | 'Releases' | 'Design' | 'Website' | 'Personal';
 
 export interface ProjectLink {
   label: string;
