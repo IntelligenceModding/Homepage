@@ -16,7 +16,7 @@ permissions:
 jobs:
   build-and-push:
     name: Build & push ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: arc-runner-org
     strategy:
       fail-fast: false
       matrix:
