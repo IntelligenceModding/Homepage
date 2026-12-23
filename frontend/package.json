@@ -18,7 +18,7 @@
     "@primeuix/themes": "^2.0.3",
     "@primevue/auto-import-resolver": "^5.0.6",
     "@tailwindcss/vite": "^4.3.5",
-    "dompurify": "^3.5.1",
+    "dompurify": "^3.5.2",
     "marked": "^18.4.2",
     "pinia": "^3.0.4",
     "primeicons": "^8.1.0",
@@ -27,7 +27,7 @@
     "tailwindcss-primeui": "^0.6.1",
     "unplugin-vue-components": "^32.1.0",
     "vue": "3.5.48",
-    "vue-router": "^5.7.5"
+    "vue-router": "^5.7.6"
   },
   "devDependencies": {
     "@tsconfig/node24": "^24.0.6",
