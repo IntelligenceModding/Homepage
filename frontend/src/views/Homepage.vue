@@ -163,7 +163,7 @@ const filteredProjects = computed(() => {
         class="absolute inset-0 size-full object-cover object-center"
       />
       <div
-        class="absolute inset-0 bg-gradient-to-b from-surface-900/45 via-surface-900/20 to-surface-900/60"
+        class="absolute inset-0 bg-linear-to-b from-surface-900/45 via-surface-900/20 to-surface-900/60"
         aria-hidden="true"
       />
 
@@ -173,13 +173,13 @@ const filteredProjects = computed(() => {
         class="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col items-center justify-center px-6 pb-20 text-center"
       >
         <h1 class="text-4xl sm:text-5xl font-semibold leading-tight text-surface-50 drop-shadow-lg">
-          You spin me right round
+          Feast your eyes on our projects
         </h1>
       </div>
 
       <!-- Bottom blend into surface-900 -->
       <div
-        class="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-b from-transparent to-surface-900"
+        class="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-linear-to-b from-transparent to-surface-900"
         aria-hidden="true"
       />
     </header>
@@ -261,7 +261,7 @@ const filteredProjects = computed(() => {
         <div class="w-full min-w-0 flex-1">
           <!-- Sticky Category Pills: equal button widths & uniform gaps aligned with cards -->
           <div
-            class="sticky top-0 z-20 -mx-4 px-4 pt-4 pb-8 lg:-mt-20 lg:pt-20 lg:pb-10 lg:mx-0 lg:px-0 bg-gradient-to-b from-surface-900 via-surface-900 via-70% to-transparent"
+            class="sticky top-0 z-20 -mx-4 px-4 pt-4 pb-8 lg:-mt-20 lg:pt-20 lg:pb-10 lg:mx-0 lg:px-0 bg-linear-to-b from-surface-900 via-surface-900 via-70% to-transparent"
           >
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 xl:gap-4">
               <FilterPill
