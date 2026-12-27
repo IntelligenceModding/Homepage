@@ -172,7 +172,9 @@ const filteredProjects = computed(() => {
       <div
         class="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col items-center justify-center px-6 pb-20 text-center"
       >
-        <h1 class="text-4xl sm:text-5xl font-semibold leading-tight text-surface-50 drop-shadow-lg">
+        <h1
+          class="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold tracking-tight [word-spacing:0.12em] leading-tight lg:whitespace-nowrap text-white text-shadow-lg drop-shadow-[0_6px_28px_rgba(15,23,42,0.8)]"
+        >
           Feast your eyes on our projects
         </h1>
       </div>
