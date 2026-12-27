@@ -42,7 +42,7 @@
     "eslint-plugin-oxlint": "~1.99.0",
     "eslint-plugin-vue": "~10.14.0",
     "jiti": "^2.7.0",
-    "npm-run-all2": "^8.0.4",
+    "npm-run-all2": "^9.1.0",
     "oxfmt": "^0.84.0",
     "oxlint": "~1.99.0",
     "typescript": "~6.0.3",
