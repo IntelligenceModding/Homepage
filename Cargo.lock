@@ -2257,6 +2257,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lock_api"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65d91b22da179613dcf4d6ec8349563f52a363f6849e03b00dd0a185ec4a59af"
+dependencies = [
+ "scopeguard",
+]
+
+[[package]]
 name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2487,8 +2496,18 @@ version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
 dependencies = [
- "lock_api",
- "parking_lot_core",
+ "lock_api 0.4.14",
+ "parking_lot_core 0.9.12",
+]
+
+[[package]]
+name = "parking_lot"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9cf937ca4e1d0b7578784559063422fc39ae7c5a00f02471f2614d5486fd226"
+dependencies = [
+ "lock_api 0.5.0",
+ "parking_lot_core 0.10.0",
 ]
 
 [[package]]
@@ -2499,7 +2518,19 @@ checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
 dependencies = [
  "cfg-if",
  "libc",
- "redox_syscall",
+ "redox_syscall 0.5.18",
+ "smallvec",
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "parking_lot_core"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9cfff060068cc18aa7815010fcaf80c68c7fb9e85fc7f5c0f9bf142c21d19826"
+dependencies = [
+ "libc",
+ "redox_syscall 0.9.5",
  "smallvec",
  "windows-link 0.2.1",
 ]
@@ -2957,6 +2988,15 @@ name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
+dependencies = [
+ "bitflags",
+]
+
+[[package]]
+name = "redox_syscall"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "580c875845b41ecb1564ad1ae4703044cef774145e3d7a94dc2b3fa7c97868fd"
 dependencies = [
  "bitflags",
 ]
@@ -3608,7 +3648,7 @@ version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
 dependencies = [
- "lock_api",
+ "lock_api 0.4.14",
 ]
 
 [[package]]
@@ -3646,9 +3686,9 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "surrealdb"
-version = "4.1.1"
+version = "4.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e3530a9f0a25d74e0891179821d67a4ed9c782437b390eff6c9e1cc429c80c8"
+checksum = "185407b6e5f478751ad542efc726f53793481bfc765ab98e16a2914210dc9a8d"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -3658,7 +3698,7 @@ dependencies = [
  "getrandom 0.3.4",
  "indexmap",
  "js-sys",
- "parking_lot",
+ "parking_lot 0.12.5",
  "path-clean",
  "reqwest",
  "ring",
@@ -3690,18 +3730,18 @@ dependencies = [
 
 [[package]]
 name = "surrealdb-cbor"
-version = "4.1.1"
+version = "4.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4e305f654ad4b9d2f38a457d731b2a826daf8000fffdd451a60c10a40088c29f"
+checksum = "205787a1eff6801cec9abb9dae9b3697edf9e299044e513c0710320140edfaac"
 dependencies = [
  "half",
 ]
 
 [[package]]
 name = "surrealdb-cnf"
-version = "4.1.1"
+version = "4.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7c4ec632a1b6d7e3096a172b37d7b82ddd6596c64fac1c446ea76784edf3aa0c"
+checksum = "50457c8ed2b0302c1f476e62e2157e8413a9c1ed24562c613ad3fac1a6e34f30"
 dependencies = [
  "num-traits",
  "path-clean",
@@ -3712,23 +3752,23 @@ dependencies = [
 
 [[package]]
 name = "surrealdb-collections"
-version = "4.1.1"
+version = "4.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "879864840a171ca238cb094f87035006d7d09bb38f8b5f59294506115f3adc29"
+checksum = "8e5646ab0ec8c59263dbf8496d4a9e220f143df4ca8943f7f43812e0578f9862"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "surrealdb-common"
-version = "4.1.1"
+version = "4.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8247e09c580a61b124b5e6f0e0c635ffd804efe4c2edda1d8d3154ff3155be6a"
+checksum = "ec522b7a913af115196574602d8f7c0acf5cd9995b2f14cd418e59216464b11c"
 dependencies = [
  "chrono",
  "futures",
  "hashbrown",
- "parking_lot",
+ "parking_lot 0.12.5",
  "phf",
  "rust_decimal",
  "surrealdb-types",
@@ -3741,9 +3781,9 @@ dependencies = [
 
 [[package]]
 name = "surrealdb-engine-api"
-version = "4.1.1"
+version = "4.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "10677fa731fb27bac4c235305c2ed4f5a3bb5d578b8f0e1546447b0b45a45b4a"
+checksum = "f5f9674fd0bd98ac61083fccb2e1ed0dda13fa0b1122922d29ed597135998cf8"
 dependencies = [
  "async-channel",
  "surrealdb-rpc",
@@ -3754,9 +3794,9 @@ dependencies = [
 
 [[package]]
 name = "surrealdb-iam"
-version = "4.1.1"
+version = "4.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0efbeb424a60b3f611a19083987871dab2cf9c708b4ff0db8958c43c28a0d8d6"
+checksum = "32a6ab1cacc040710d99d606b68f6b5d5c954bfbb02fe06b18622b250234687a"
 dependencies = [
  "anyhow",
  "argon2 0.5.3",
@@ -3775,9 +3815,9 @@ dependencies = [
 
 [[package]]
 name = "surrealdb-parse-common"
-version = "4.1.1"
+version = "4.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "89adb7a33f0543583727d96062c1dcb2f4e29309a9899feb5e519ec239949cb8"
+checksum = "e63bf66328253ecb3aa2095a1beecb104c93995ea455117862a3ac8937625016"
 dependencies = [
  "chrono",
  "logos",
@@ -3806,9 +3846,9 @@ dependencies = [
 
 [[package]]
 name = "surrealdb-rpc"
-version = "4.1.1"
+version = "4.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b80fd793035eb8c2e18b6b8319191c96773317b173cfd9a64a725e6cda095f9"
+checksum = "f715e5797d04c426dc1eaa3b04ea0aee4b75ac8bcb300f88d31a1c3bbab0489f"
 dependencies = [
  "anyhow",
  "bytes",
@@ -3830,9 +3870,9 @@ dependencies = [
 
 [[package]]
 name = "surrealdb-types"
-version = "4.1.1"
+version = "4.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88a7f910b98b2004f3f5db34fc289410698f3cdbcf95f89aa42df2cd52d01c10"
+checksum = "d3734fd11119773e31cd29c5258ac5bb8676bf0e7396ccff552935b330b8ee12"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -3871,9 +3911,9 @@ dependencies = [
 
 [[package]]
 name = "surrealdb-types-derive"
-version = "4.1.1"
+version = "4.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4bed5b7918aa5ecca01a77852fcce386881d6ad50208bc5305a3b87c60c4d1af"
+checksum = "c13f7354b5a30967aa0e813824486143b7e5db201b4f7286fd170d8d07b86ff0"
 dependencies = [
  "heck",
  "proc-macro2",
@@ -3991,19 +4031,19 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tokio"
-version = "1.54.2"
+version = "1.55.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
+checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
 dependencies = [
  "bytes",
  "libc",
  "mio",
- "parking_lot",
+ "parking_lot 0.13.0",
  "pin-project-lite",
  "signal-hook-registry",
  "socket2",
  "tokio-macros",
- "windows-sys 0.61.2",
+ "windows-link 0.101.0",
 ]
 
 [[package]]
@@ -4473,7 +4513,7 @@ checksum = "40b1426e555d2fbdeabacce5725a6b7e0c2d9c95bd29ef166cd2c513a1539a57"
 dependencies = [
  "futures",
  "js-sys",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pin-project-lite",
  "wasm-bindgen",
 ]
