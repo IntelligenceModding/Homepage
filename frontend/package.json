@@ -22,7 +22,7 @@
     "marked": "^18.4.4",
     "pinia": "^4.1.1",
     "primeicons": "^8.1.0",
-    "primevue": "^4.5.5",
+    "primevue": "^5.0.6",
     "tailwind-merge": "^3.7.3",
     "tailwindcss-primeui": "^0.6.1",
     "unplugin-vue-components": "^32.1.0",
